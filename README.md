@@ -6,9 +6,9 @@ Extract the entire ZIP and double-click `openttd.exe`. OpenGFX 7.1 is included, 
 
 ### Showcase · 소개 영상
 
-[![Watch the OpenTTD Rush Hour showcase with English and Korean captions](docs/rush-hour/showcase.jpg)](https://github.com/matsakitkat/OpenTTD-Rush-Hour/releases/download/v1.0.0/OpenTTD-Rush-Hour-Showcase-EN-KO.mp4)
+[![Watch the OpenTTD Rush Hour showcase with English and Korean captions](docs/rush-hour/showcase.jpg)](https://github.com/matsakitkat/OpenTTD-Rush-Hour/releases/download/v1.0.0/Sequence-01.mp4)
 
-[Watch the video · 영상 보기 (EN / 한국어)](https://github.com/matsakitkat/OpenTTD-Rush-Hour/releases/download/v1.0.0/OpenTTD-Rush-Hour-Showcase-EN-KO.mp4)
+[Watch the video · 영상 보기 (EN / 한국어)](https://github.com/matsakitkat/OpenTTD-Rush-Hour/releases/download/v1.0.0/Sequence-01.mp4)
 
 OpenTTD Rush Hour is based on [JGR's Patch Pack](https://github.com/JGRennison/OpenTTD-patches) (JGRPP) 0.73.5. Huge thanks to JGR and everyone who has contributed to JGRPP and OpenTTD. I have a great deal of respect for the years of work that went into both projects and made this one possible.
 
