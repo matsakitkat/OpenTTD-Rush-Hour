@@ -14,6 +14,10 @@ For a long time, I wanted more ways to build and run transport networks in dense
 - **Curved railway bridges.** Select the railway bridge tool, Ctrl-click one bridge head, then click the other and choose a bridge type.
 - **Underground stations.** Build beneath developed areas and connect the platforms to your railway using underground track.
 
+  **Train orders.** For the train to find a route to an underground station, the destination station must also include at least one above-ground rail station tile.
+
+  **열차 행선지 설정.** 지하역만으로는 열차가 경로를 찾을 수 없습니다. 지하 승강장과 같은 역에 지상 철도역 타일을 최소 1칸 포함한 뒤, 그 역을 행선지로 지정하세요.
+
 ## Build from source
 
 Clone this repository and follow [the build instructions](COMPILING.md) for your platform. The source tree includes the curved bridge graphics and their generation tools.
