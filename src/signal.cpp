@@ -285,22 +285,26 @@ static bool IsTrainInWormholeTile(const TileIndex veh_tile, const TileIndex port
  * The new and reverse direction is removed from _globset, because we are sure
  * it doesn't need to be checked again
  * Also, remove reverse direction from _tbdset
- * This is the 'core' part so the graph searching won't enter any tile twice
+ * Cancel opposing pending entries when the search fronts meet.
  *
  * @param t1 tile we are entering
  * @param d1 direction (tile side) we are entering
  * @param t2 tile we are leaving
  * @param d2 direction (tile side) we are leaving
- * @return false iff reverse direction was in Todo set
+ * @return true if the destination still needs to be added to the Todo set
  */
 static inline bool CheckAddToTodoSet(TileIndex t1, DiagDirection d1, TileIndex t2, DiagDirection d2)
 {
 	_globset.Remove(t1, d1); // it can be in Global but not in Todo
 	_globset.Remove(t2, d2); // remove in all cases
 
-	assert(!_tbdset.IsIn(t1, d1)); // it really shouldn't be there already
+	/* A one-portal underground link can lead back to the same tile and direction.
+	 * Keep a queued visit in that case so the wormhole's occupancy is still checked. */
+	const bool already_pending = _tbdset.IsIn(t1, d1);
+	if (t1 == t2 && d1 == d2) return !already_pending;
 
-	return !_tbdset.Remove(t2, d2);
+	const bool reverse_pending = _tbdset.Remove(t2, d2);
+	return !already_pending && !reverse_pending;
 }
 
 
@@ -309,7 +313,7 @@ static inline bool CheckAddToTodoSet(TileIndex t1, DiagDirection d1, TileIndex t
  * The new and reverse direction is removed from Global set, because we are sure
  * it doesn't need to be checked again
  * Also, remove reverse direction from Todo set
- * This is the 'core' part so the graph searching won't enter any tile twice
+ * Cancel opposing pending entries when the search fronts meet.
  *
  * @param t1 tile we are entering
  * @param d1 direction (tile side) we are entering
@@ -361,11 +365,15 @@ struct SigInfo {
 static SigInfo ExploreSegment(Owner owner)
 {
 	SigInfo info;
+	btree::btree_set<std::pair<TileIndex, DiagDirection>> visited;
 
 	TileIndex tile = INVALID_TILE; // Stop GCC from complaining about a possibly uninitialized variable (issue #8280).
 	DiagDirection enterdir = DiagDirection::Invalid;
 
 	while (_tbdset.Get(&tile, &enterdir)) { // tile and enterdir are initialized here, unless I'm mistaken.
+		/* A loop can return to an entry that has already left the pending set. */
+		if (!visited.insert({tile, enterdir}).second) continue;
+
 		TileIndex oldtile = tile; // tile we are leaving
 		DiagDirection exitdir = enterdir == DiagDirection::Invalid ? DiagDirection::Invalid : ReverseDiagDir(enterdir); // expected new exit direction (for straight line)
 
@@ -1082,7 +1090,8 @@ static SigSegState UpdateSignalsInBuffer(Owner owner)
 						_tbdset.Add(tile, dir);
 					} else {
 						_tbdset.Add(tile, DiagDirection::Invalid);  // we can safely start from wormhole centre
-						_tbdset.Add(GetOtherTunnelBridgeEnd(tile), DiagDirection::Invalid);
+						const TileIndex other_end = GetOtherTunnelBridgeEnd(tile);
+						if (other_end != tile) _tbdset.Add(other_end, DiagDirection::Invalid);
 					}
 					break;
 				}

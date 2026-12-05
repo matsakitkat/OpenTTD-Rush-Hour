@@ -1135,9 +1135,10 @@ struct PathTunnelStop {
  * @param consist The train.
  * @param front The moving front of the train, in the wormhole of a path tunnel.
  * @param[out] result The stop.
+ * @param allow_passed_stop Include the current platform if the train has passed its stopping point.
  * @return True if there is a stop ahead.
  */
-static bool GetPathTunnelNextStop(const Train *consist, const Train *front, PathTunnelStop &result)
+static bool GetPathTunnelNextStop(const Train *consist, const Train *front, PathTunnelStop &result, bool allow_passed_stop = false)
 {
 	if (front->track != TRACK_BIT_WORMHOLE || !IsTileType(front->tile, TileType::TunnelBridge) || !IsTunnel(front->tile)) return false;
 	const PathRouteRef route = GetPathRouteIfAny(front->tile);
@@ -1165,13 +1166,16 @@ static bool GetPathTunnelNextStop(const Train *consist, const Train *front, Path
 		const UndergroundStation *us = UndergroundStation::GetByTile(route.GetRouteTile(route_index(j)));
 		if (us == nullptr) continue;
 
-		/* The platform: the tiles of this underground station from here on */
+		/* Use the full platform even after the train has entered it. */
+		int first = j;
+		while (first > 0 && UndergroundStation::GetByTile(route.GetRouteTile(route_index(first - 1))) == us) first--;
 		int k = j;
 		while (k + 1 < count && UndergroundStation::GetByTile(route.GetRouteTile(route_index(k + 1))) == us) k++;
 
 		if (consist->current_order.ShouldStopAtStation(consist, us->station, false)) {
-			const int stop = j * TILE_SIZE + PredictStationStoppingLocation(consist, &consist->current_order, (k - j + 1) * TILE_SIZE, us->station);
-			if (stop >= result.front) {
+			const int length = (k - first + 1) * TILE_SIZE;
+			const int stop = first * TILE_SIZE + Clamp(PredictStationStoppingLocation(consist, &consist->current_order, length, us->station), 0, length - 1);
+			if (stop >= result.front || (allow_passed_stop && j == here)) {
 				result.stop = stop;
 				result.station = us->station;
 				return true;
@@ -1197,8 +1201,8 @@ static bool GetPathTunnelNextStop(const Train *consist, const Train *front, Path
 static void CheckPathTunnelStationStop(Train *consist, Train *front)
 {
 	PathTunnelStop stop;
-	if (!GetPathTunnelNextStop(consist, front, stop)) return;
-	if (stop.station == StationID::Invalid() || stop.front != stop.stop) return;
+	if (!GetPathTunnelNextStop(consist, front, stop, true)) return;
+	if (stop.station == StationID::Invalid() || stop.front < stop.stop) return;
 	TrainEnterStation(consist, stop.station);
 }
 
