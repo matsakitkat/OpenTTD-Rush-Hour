@@ -1,0 +1,21 @@
+# OpenTTD Rush Hour
+
+OpenTTD Rush Hour is based on [JGR's Patch Pack](https://github.com/JGRennison/OpenTTD-patches) (JGRPP) 0.73.5. Huge thanks to JGR and everyone who has contributed to JGRPP and OpenTTD. I have a great deal of respect for the years of work that went into both projects and made this one possible.
+
+For a long time, I wanted more ways to build and run transport networks in dense OpenTTD cities, especially where there is little room at street level for new rail lines. Rush Hour adds the tools I had been wishing for, starting with curved railway tunnels, curved railway bridges, and underground stations.
+
+## Features
+
+- **Curved railway tunnels.** Select the railway tunnel tool, Ctrl-click the entrance slope, then click the exit slope.
+- **Curved railway bridges.** Select the railway bridge tool, Ctrl-click one bridge head, then click the other and choose a bridge type.
+- **Underground stations.** Build beneath developed areas and connect the platforms to your railway using underground track.
+
+## Build from source
+
+Clone this repository and follow [the build instructions](COMPILING.md) for your platform. The source tree includes the curved bridge graphics and their generation tools.
+
+This is a development version. Back up existing saves before testing, and use the same Rush Hour build for multiplayer.
+
+## Credits and license
+
+Rush Hour builds on [JGR's Patch Pack](https://github.com/JGRennison/OpenTTD-patches) and [OpenTTD](https://github.com/OpenTTD/OpenTTD). The curved bridge graphics use artwork derived from OpenGFX 7.1. See [COPYING.md](COPYING.md) for the project's GNU General Public License terms and [CREDITS.md](CREDITS.md) for upstream credits.

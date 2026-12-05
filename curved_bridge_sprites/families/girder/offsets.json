@@ -1,0 +1,68 @@
+{
+ "family": "girder",
+ "deck_z": 4,
+ "deck_thickness": 1,
+ "inset": 4,
+ "truss_height": 16,
+ "front_raise": -4,
+ "rails_x": [
+  7.25,
+  9.987068965517242
+ ],
+ "rails_y": [
+  6.625,
+  9.375
+ ],
+ "rails_diag": [
+  6.9375,
+  9.681034482758621
+ ],
+ "upper_back": {
+  "w": 46,
+  "h": 24,
+  "x_offs": -23,
+  "y_offs": -15
+ },
+ "upper_front": {
+  "w": 48,
+  "h": 16,
+  "x_offs": -24,
+  "y_offs": -3
+ },
+ "lower_back": {
+  "w": 48,
+  "h": 24,
+  "x_offs": -24,
+  "y_offs": 1
+ },
+ "lower_front": {
+  "w": 16,
+  "h": 16,
+  "x_offs": -8,
+  "y_offs": 13
+ },
+ "left_back": {
+  "w": 17,
+  "h": 33,
+  "x_offs": -25,
+  "y_offs": -8
+ },
+ "left_front": {
+  "w": 2,
+  "h": 40,
+  "x_offs": -9,
+  "y_offs": -16
+ },
+ "right_back": {
+  "w": 17,
+  "h": 33,
+  "x_offs": 8,
+  "y_offs": -8
+ },
+ "right_front": {
+  "w": 2,
+  "h": 40,
+  "x_offs": 7,
+  "y_offs": -16
+ }
+}

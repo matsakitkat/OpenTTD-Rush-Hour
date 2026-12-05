@@ -1,0 +1,68 @@
+{
+ "family": "archgirder",
+ "deck_z": 4,
+ "deck_thickness": 1,
+ "inset": 3,
+ "truss_height": 16,
+ "front_raise": -4,
+ "rails_x": [
+  7.25,
+  9.987068965517242
+ ],
+ "rails_y": [
+  6.012931034482758,
+  8.75
+ ],
+ "rails_diag": [
+  6.631465517241379,
+  9.368534482758621
+ ],
+ "upper_back": {
+  "w": 50,
+  "h": 23,
+  "x_offs": -25,
+  "y_offs": -14
+ },
+ "upper_front": {
+  "w": 52,
+  "h": 17,
+  "x_offs": -26,
+  "y_offs": -5
+ },
+ "lower_back": {
+  "w": 52,
+  "h": 24,
+  "x_offs": -26,
+  "y_offs": 1
+ },
+ "lower_front": {
+  "w": 12,
+  "h": 17,
+  "x_offs": -6,
+  "y_offs": 11
+ },
+ "left_back": {
+  "w": 20,
+  "h": 30,
+  "x_offs": -26,
+  "y_offs": -5
+ },
+ "left_front": {
+  "w": 2,
+  "h": 42,
+  "x_offs": -6,
+  "y_offs": -15
+ },
+ "right_back": {
+  "w": 22,
+  "h": 30,
+  "x_offs": 6,
+  "y_offs": -5
+ },
+ "right_front": {
+  "w": 2,
+  "h": 42,
+  "x_offs": 6,
+  "y_offs": -15
+ }
+}

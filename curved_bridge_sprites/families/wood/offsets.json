@@ -1,0 +1,68 @@
+{
+ "family": "wood",
+ "deck_z": 3,
+ "deck_thickness": 1,
+ "inset": 3,
+ "truss_height": 7,
+ "front_raise": -4,
+ "rails_x": [
+  6.75,
+  9.503787878787879
+ ],
+ "rails_y": [
+  6.125,
+  8.875
+ ],
+ "rails_diag": [
+  6.4375,
+  9.18939393939394
+ ],
+ "upper_back": {
+  "w": 50,
+  "h": 15,
+  "x_offs": -25,
+  "y_offs": -5
+ },
+ "upper_front": {
+  "w": 52,
+  "h": 8,
+  "x_offs": -26,
+  "y_offs": 8
+ },
+ "lower_back": {
+  "w": 51,
+  "h": 15,
+  "x_offs": -25,
+  "y_offs": 11
+ },
+ "lower_front": {
+  "w": 12,
+  "h": 8,
+  "x_offs": -6,
+  "y_offs": 24
+ },
+ "left_back": {
+  "w": 20,
+  "h": 26,
+  "x_offs": -26,
+  "y_offs": 0
+ },
+ "left_front": {
+  "w": 2,
+  "h": 32,
+  "x_offs": -6,
+  "y_offs": -2
+ },
+ "right_back": {
+  "w": 22,
+  "h": 26,
+  "x_offs": 6,
+  "y_offs": 0
+ },
+ "right_front": {
+  "w": 2,
+  "h": 32,
+  "x_offs": 6,
+  "y_offs": -2
+ }
+}

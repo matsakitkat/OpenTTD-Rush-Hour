@@ -1,0 +1,76 @@
+{
+ "girder": {
+  "x": [
+   "0x09f9",
+   "0x09fd"
+  ],
+  "y": [
+   "0x09fa",
+   "0x09fe"
+  ],
+  "pal": null,
+  "fence": "girder"
+ },
+ "wood": {
+  "x": [
+   "0x09f2",
+   "0x09f6"
+  ],
+  "y": [
+   "0x09f1",
+   "0x09f5"
+  ],
+  "pal": null,
+  "fence": "shear"
+ },
+ "concrete": {
+  "x": [
+   "0x09bd",
+   "0x09c1"
+  ],
+  "y": [
+   "0x09be",
+   "0x09c2"
+  ],
+  "pal": "0x031e",
+  "fence": "shear"
+ },
+ "archgirder": {
+  "x": [
+   "0x09c3",
+   "0x09c7"
+  ],
+  "y": [
+   "0x09c4",
+   "0x09c8"
+  ],
+  "pal": null,
+  "fence": "shear"
+ },
+ "cantilever": {
+  "x": [
+   "0x09cc",
+   "0x09d8"
+  ],
+  "y": [
+   "0x09cf",
+   "0x09db"
+  ],
+  "pal": null,
+  "fence": "shear",
+  "overhead": "beams"
+ },
+ "tubular": {
+  "x": [
+   "0x0a0a",
+   "0x0a00"
+  ],
+  "y": [
+   "0x0a0d",
+   "0x0a03"
+  ],
+  "pal": null,
+  "fence": "shear",
+  "overhead": "rings"
+ }
+}

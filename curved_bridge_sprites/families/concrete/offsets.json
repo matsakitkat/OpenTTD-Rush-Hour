@@ -1,0 +1,68 @@
+{
+ "family": "concrete",
+ "deck_z": 4,
+ "deck_thickness": 1,
+ "inset": 3,
+ "truss_height": 3,
+ "front_raise": -4,
+ "rails_x": [
+  7.25,
+  9.987068965517242
+ ],
+ "rails_y": [
+  6.625,
+  9.375
+ ],
+ "rails_diag": [
+  6.9375,
+  9.681034482758621
+ ],
+ "upper_back": {
+  "w": 50,
+  "h": 10,
+  "x_offs": -25,
+  "y_offs": -1
+ },
+ "upper_front": {
+  "w": 52,
+  "h": 3,
+  "x_offs": -26,
+  "y_offs": 7
+ },
+ "lower_back": {
+  "w": 50,
+  "h": 10,
+  "x_offs": -25,
+  "y_offs": 15
+ },
+ "lower_front": {
+  "w": 12,
+  "h": 3,
+  "x_offs": -6,
+  "y_offs": 23
+ },
+ "left_back": {
+  "w": 20,
+  "h": 26,
+  "x_offs": -26,
+  "y_offs": -1
+ },
+ "left_front": {
+  "w": 2,
+  "h": 28,
+  "x_offs": -6,
+  "y_offs": -3
+ },
+ "right_back": {
+  "w": 22,
+  "h": 26,
+  "x_offs": 6,
+  "y_offs": -1
+ },
+ "right_front": {
+  "w": 2,
+  "h": 28,
+  "x_offs": 6,
+  "y_offs": -3
+ }
+}
