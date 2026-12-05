@@ -1,5 +1,9 @@
 # OpenTTD Rush Hour
 
+**[Download ZIP (Windows x64)](https://github.com/matsakitkat/OpenTTD-Rush-Hour/releases/download/v0.1.0-preview/OpenTTD-Rush-Hour-Windows-x64.zip)**
+
+Extract the entire ZIP and double-click `openttd.exe`. OpenGFX 7.1 is included, so you can start playing without a separate build or base graphics download.
+
 OpenTTD Rush Hour is based on [JGR's Patch Pack](https://github.com/JGRennison/OpenTTD-patches) (JGRPP) 0.73.5. Huge thanks to JGR and everyone who has contributed to JGRPP and OpenTTD. I have a great deal of respect for the years of work that went into both projects and made this one possible.
 
 For a long time, I wanted more ways to build and run transport networks in dense OpenTTD cities, especially where there is little room at street level for new rail lines. Rush Hour adds the tools I had been wishing for, starting with curved railway tunnels, curved railway bridges, and underground stations.
