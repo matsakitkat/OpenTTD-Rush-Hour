@@ -11,6 +11,7 @@
 #include "../tunnel_base.h"
 #include "../path_bridge_base.h"
 #include "../underground_station_base.h"
+#include "../diagonal_station_base.h"
 
 #include "saveload.h"
 
@@ -152,11 +153,42 @@ static void Load_UGLK()
 	}
 }
 
+static const NamedSaveLoad _diagonal_platform_desc[] = {
+	NSL("tile",    SLE_VAR(DiagonalPlatform, tile,    SLE_UINT32)),
+	NSL("station", SLE_VAR(DiagonalPlatform, station, SLE_UINT16)),
+	NSL("tracks",  SLE_VAR(DiagonalPlatform, tracks,  SLE_UINT8)),
+	NSL("roof",    SLE_VAR(DiagonalPlatform, roof,    SLE_BOOL)),
+	NSL("owner",   SLE_VAR(DiagonalPlatform, owner,   SLE_UINT8)),
+};
+
+static void Save_DGPL()
+{
+	SaveLoadTableData slt = SlTableHeader(_diagonal_platform_desc);
+
+	for (DiagonalPlatform *dp : DiagonalPlatform::Iterate()) {
+		SlSetArrayIndex(dp->index);
+		SlObjectSaveFiltered(dp, slt);
+	}
+}
+
+static void Load_DGPL()
+{
+	SaveLoadTableData slt = SlTableHeader(_diagonal_platform_desc);
+
+	int index;
+	while ((index = SlIterateArray()) != -1) {
+		DiagonalPlatform *dp = DiagonalPlatform::CreateAtIndex(DiagonalPlatformID(index));
+		SlObjectLoadFiltered(dp, slt);
+		dp->UpdateIndexes();
+	}
+}
+
 extern const ChunkHandler tunnel_chunk_handlers[] = {
 	{ 'TUNN', Save_TUNN, Load_TUNN, nullptr, nullptr, ChunkType::Table },
 	{ 'PBRG', Save_PBRG, Load_PBRG, nullptr, nullptr, ChunkType::Table },
 	{ 'UGST', Save_UGST, Load_UGST, nullptr, nullptr, ChunkType::Table },
 	{ 'UGLK', Save_UGLK, Load_UGLK, nullptr, nullptr, ChunkType::Table },
+	{ 'DGPL', Save_DGPL, Load_DGPL, nullptr, nullptr, ChunkType::Table },
 };
 
 extern const ChunkHandlerTable _tunnel_chunk_handlers(tunnel_chunk_handlers);

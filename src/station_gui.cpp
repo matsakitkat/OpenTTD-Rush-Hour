@@ -58,6 +58,7 @@
 #include <vector>
 
 #include "underground_station_base.h"
+#include "diagonal_station_base.h"
 
 #include "safeguards.h"
 
@@ -2487,6 +2488,9 @@ static void AddNearbyStation(TileIndex tile, TileArea *ctx)
 	} else if (const UndergroundStation *us = UndergroundStation::GetByTile(tile); us != nullptr) {
 		/* Underground platforms belong to their station like station tiles */
 		sid = us->station;
+	} else if (const DiagonalPlatform *dp = DiagonalPlatform::GetByTile(tile); dp != nullptr) {
+		/* Diagonal platforms belong to their station like station tiles */
+		sid = dp->station;
 	} else {
 		return;
 	}

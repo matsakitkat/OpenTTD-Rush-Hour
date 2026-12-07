@@ -657,6 +657,8 @@ add_files(
     tunnel_map.cpp
     underground_station.cpp
     underground_station_base.h
+    diagonal_station.cpp
+    diagonal_station_base.h
     tunnel_map.h
     tunnelbridge.h
     tunnelbridge_cmd.cpp

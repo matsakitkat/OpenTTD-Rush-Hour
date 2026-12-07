@@ -625,10 +625,10 @@ bool IsMovingAwayFromPathTunnelPortal(const PathRouteRef &route, TileIndex porta
 }
 
 /**
- * Adjust the movement of a vehicle on a path bridge, when it enters a new tile of the route.
- * The vehicle is moved to the middle of the edge it enters through, and turned to follow the piece of the tile:
- * along the axis for straight pieces and the bridge heads, diagonally for corner pieces.
- * Corner pieces are traversed along the same line as the corresponding half tile track pieces.
+ * Adjust the movement of a vehicle on a path bridge or in a path tunnel, when it enters a new tile of the route.
+ * The vehicle is turned to follow the piece of the tile: along the axis for straight pieces and the ends,
+ * diagonally for corner pieces. It is moved to the middle of the edge it enters through, except within a diagonal
+ * stretch of corner pieces, which it crosses along one line like consecutive half tile tracks.
  * @param route The route of the bridge.
  * @param old_pos_tile The tile the vehicle was on before this step.
  * @param[in,out] x New x position of the vehicle.
@@ -646,35 +646,34 @@ bool AdjustPathBridgeWormholeMovement(const PathRouteRef &route, TileIndex old_p
 	if (index < 0) return false;
 
 	const DiagDirection d_in = DiagdirBetweenTiles(old_pos_tile, new_tile);
-	int lx, ly;
-	switch (d_in) {
-		case DiagDirection::NE: lx = TILE_SIZE - 1; ly = TILE_SIZE / 2; break;
-		case DiagDirection::SW: lx = 0;             ly = TILE_SIZE / 2; break;
-		case DiagDirection::NW: lx = TILE_SIZE / 2; ly = TILE_SIZE - 1; break;
-		case DiagDirection::SE: lx = TILE_SIZE / 2; ly = 0;             break;
-		default: NOT_REACHED();
-	}
-	x = TileX(new_tile) * TILE_SIZE + lx;
-	y = TileY(new_tile) * TILE_SIZE + ly;
 
+	/* Heading on the new tile */
+	Direction heading = DiagDirToDir(d_in);
 	const int count = static_cast<int>(route.GetRouteTileCount());
-	if (index == 0 || index == count - 1) {
-		moving_dir = DiagDirToDir(d_in);
-		return true;
+	if (index > 0 && index < count - 1) {
+		const TileIndex a = route.GetRouteTile(index - 1);
+		const TileIndex b = route.GetRouteTile(index + 1);
+		if (a == old_pos_tile) {
+			heading = GetPathTunnelPieceHeading(d_in, DiagdirBetweenTiles(new_tile, b));
+		} else if (b == old_pos_tile) {
+			heading = GetPathTunnelPieceHeading(d_in, DiagdirBetweenTiles(new_tile, a));
+		}
 	}
 
-	const TileIndex a = route.GetRouteTile(index - 1);
-	const TileIndex b = route.GetRouteTile(index + 1);
-	TileIndex next;
-	if (a == old_pos_tile) {
-		next = b;
-	} else if (b == old_pos_tile) {
-		next = a;
-	} else {
-		moving_dir = DiagDirToDir(d_in);
-		return true;
+	/* A diagonal stretch of corner pieces is one straight line, like consecutive half tile tracks:
+	 * the vehicle keeps its natural position. Snapping it to the middle of the entry edge would move
+	 * it one unit off the line, and the vehicles of a train would alternate between two lines. */
+	if (!(heading == moving_dir && !IsDiagonalDirection(moving_dir))) {
+		/* Otherwise the vehicle enters the tile at the middle of the edge: only the coordinate along the edge is set,
+		 * the one across it is where the step took the vehicle (the first or last unit of the tile). */
+		if (DiagDirToAxis(d_in) == Axis::X) {
+			y = TileY(new_tile) * TILE_SIZE + TILE_SIZE / 2;
+		} else {
+			x = TileX(new_tile) * TILE_SIZE + TILE_SIZE / 2;
+		}
 	}
-	moving_dir = GetPathTunnelPieceHeading(d_in, DiagdirBetweenTiles(new_tile, next));
+
+	moving_dir = heading;
 	return true;
 }
 

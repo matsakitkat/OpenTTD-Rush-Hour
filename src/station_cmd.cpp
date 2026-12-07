@@ -65,6 +65,7 @@
 #include "core/math_func.hpp"
 #include "landscape_cmd.h"
 #include "underground_station_base.h"
+#include "diagonal_station_base.h"
 #include "tunnel_map.h"
 #include "rail_cmd.h"
 #include "tile_cmd.h"
@@ -126,9 +127,10 @@ CommandCost GetStationAround(TileArea ta, StationID closest_station, CompanyID c
 	/* check around to see if there are any stations there owned by the company */
 	for (TileIndex tile_cur : ta) {
 		const UndergroundStation *us = IsTileType(tile_cur, TileType::Station) ? nullptr : UndergroundStation::GetByTile(tile_cur);
-		if (IsTileType(tile_cur, TileType::Station) || us != nullptr) {
-			/* Underground platforms belong to their station like station tiles */
-			StationID t = (us != nullptr) ? us->station : GetStationIndex(tile_cur);
+		const DiagonalPlatform *dp = IsTileType(tile_cur, TileType::Station) ? nullptr : DiagonalPlatform::GetByTile(tile_cur);
+		if (IsTileType(tile_cur, TileType::Station) || us != nullptr || dp != nullptr) {
+			/* Underground and diagonal platforms belong to their station like station tiles */
+			StationID t = (us != nullptr) ? us->station : (dp != nullptr) ? dp->station : GetStationIndex(tile_cur);
 			if (!T::IsValidID(t) || T::Get(t)->owner != company || !filter(T::Get(t))) continue;
 			if (closest_station == StationID::Invalid()) {
 				closest_station = t;
@@ -1907,7 +1909,9 @@ static void MakeStationSpreadAreaSmaller(BaseStation *st)
 	static constexpr auto func = [](BaseStation *st, TileIndex tile) {
 		if (IsTileType(tile, TileType::Station) && GetStationIndex(tile) == st->index) return true;
 		const UndergroundStation *us = UndergroundStation::GetByTile(tile);
-		return us != nullptr && us->station == st->index;
+		if (us != nullptr && us->station == st->index) return true;
+		const DiagonalPlatform *dp = DiagonalPlatform::GetByTile(tile);
+		return dp != nullptr && dp->station == st->index;
 	};
 	st->spread = MakeStationAreaSmaller(st, st->spread, func);
 }
@@ -2091,7 +2095,7 @@ static void DoRemoveUndergroundStation(UndergroundStation *us)
 	if (st == nullptr) return;
 
 	MakeStationSpreadAreaSmaller(st);
-	if (st->train_station.IsEmpty() && !UndergroundStation::StationHasPlatforms(st->index)) {
+	if (st->train_station.IsEmpty() && !UndergroundStation::StationHasPlatforms(st->index) && !DiagonalPlatform::StationHasPlatforms(st->index)) {
 		st->facilities.Reset(StationFacility::Train);
 		SetWindowClassesDirty(WindowClass::VehicleOrders);
 	}
@@ -2163,6 +2167,206 @@ void ChangeUndergroundStationOwner(Owner old_owner, Owner new_owner)
 			UpdateUndergroundInfrastructure(l->owner, l->railtype, 0, -static_cast<int>(GetUndergroundLinkInfrastructureRail(l)));
 			l->owner = new_owner;
 			UpdateUndergroundInfrastructure(l->owner, l->railtype, 0, GetUndergroundLinkInfrastructureRail(l));
+		}
+	}
+}
+
+/**
+ * Build platforms along the half tile tracks of the plain rail tiles in an area.
+ * Each tile with half tile tracks of the company gets platforms along all of them. The rail is not changed.
+ * @param flags operation to perform
+ * @param start one corner of the area
+ * @param end the other corner of the area
+ * @param station_to_join station ID to join (NEW_STATION if build new one)
+ * @param adjacent allow stations directly adjacent to other stations.
+ * @param roof whether the platforms have a roof.
+ * @return the cost of this operation or an error
+ */
+CommandCost CmdBuildDiagonalPlatform(DoCommandFlags flags, TileIndex start, TileIndex end, StationID station_to_join, bool adjacent, bool roof)
+{
+	if (start >= Map::Size() || end >= Map::Size()) return CMD_ERROR;
+
+	/* Find the tiles which get (more) platforms */
+	std::vector<std::pair<TileIndex, TrackBits>> found;
+	bool any_track = false;
+	for (TileIndex tile : TileArea(start, end)) {
+		if (!IsPlainRailTile(tile) || !IsTileOwner(tile, _current_company)) continue;
+		const TrackBits tracks = GetTrackBits(tile) & TRACK_BIT_DIAGONAL_PLATFORMS;
+		if (tracks == TRACK_BIT_NONE) continue;
+		any_track = true;
+		if (GetTileSlope(tile) != SLOPE_FLAT) continue;
+		const DiagonalPlatform *dp = DiagonalPlatform::GetByTile(tile);
+		if (dp != nullptr && (dp->GetTracks() == tracks) && dp->roof == roof) continue;
+		found.emplace_back(tile, tracks);
+	}
+	if (found.empty()) return CommandCost(any_track ? STR_ERROR_DIAGONAL_PLATFORM_FLAT_LAND : STR_ERROR_DIAGONAL_PLATFORM_NO_TRACK);
+	if (!DiagonalPlatform::CanAllocateItem(found.size())) return CommandCost(STR_ERROR_TOO_MANY_STATIONS_LOADING);
+
+	CommandCost ret = CheckIfAuthorityAllowsNewStation(found.front().first, flags);
+	if (ret.Failed()) return ret;
+
+	/* The area of the new platforms */
+	TileArea new_location(found.front().first, 1, 1);
+	for (const auto &f : found) new_location.Add(f.first);
+
+	bool reuse = (station_to_join != NEW_STATION);
+	if (!reuse) station_to_join = StationID::Invalid();
+	bool distant_join = (station_to_join != StationID::Invalid());
+	if (distant_join && (!_settings_game.station.distant_join_stations || !Station::IsValidID(station_to_join))) return CMD_ERROR;
+
+	if (new_location.w > _settings_game.station.station_spread || new_location.h > _settings_game.station.station_spread) return CommandCost(STR_ERROR_STATION_TOO_SPREAD_OUT);
+	ret = CheckStationSpread({}, new_location);
+	if (ret.Failed()) return ret;
+
+	/* Platforms which already exist on a tile may belong to another station, they stay with it */
+	StationID existing = StationID::Invalid();
+	for (const auto &f : found) {
+		const DiagonalPlatform *dp = DiagonalPlatform::GetByTile(f.first);
+		if (dp == nullptr) continue;
+		ret = CheckOwnership(dp->owner);
+		if (ret.Failed()) return ret;
+		if (existing == StationID::Invalid()) {
+			existing = dp->station;
+		} else if (existing != dp->station) {
+			return CommandCost(STR_ERROR_ADJOINS_MORE_THAN_ONE_EXISTING);
+		}
+	}
+
+	/* Cost: a station tile for every two pieces, like a straight platform of the same length */
+	uint new_pieces = 0;
+	for (const auto &f : found) {
+		const DiagonalPlatform *dp = DiagonalPlatform::GetByTile(f.first);
+		new_pieces += CountBits(f.second & ~(dp != nullptr ? dp->GetTracks() : TRACK_BIT_NONE));
+	}
+	CommandCost cost(ExpensesType::Construction);
+	cost.AddCost((_price[Price::BuildStationRail] + _price[Price::BuildStationRailLength]) * std::max<uint>(1, new_pieces) / 2);
+
+	Station *st = nullptr;
+	ret = FindJoiningStation(existing, station_to_join, adjacent, new_location, &st);
+	if (ret.Failed()) return ret;
+
+	ret = BuildStationPart(&st, flags, reuse, new_location, StationNaming::Rail);
+	if (ret.Failed()) return ret;
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		st->AddFacility(StationFacility::Train, new_location.tile);
+		st->spread.Add(new_location);
+
+		for (const auto &f : found) {
+			DiagonalPlatform *dp = DiagonalPlatform::GetByTile(f.first);
+			if (dp == nullptr) {
+				dp = DiagonalPlatform::Create(f.first, st->index, f.second, roof, _current_company);
+				UpdateDiagonalPlatformInfrastructure(dp->owner, GetDiagonalPlatformInfrastructure(dp));
+			} else {
+				UpdateDiagonalPlatformInfrastructure(dp->owner, -static_cast<int>(GetDiagonalPlatformInfrastructure(dp)));
+				dp->tracks = static_cast<uint8_t>(f.second);
+				dp->roof = roof;
+				UpdateDiagonalPlatformInfrastructure(dp->owner, GetDiagonalPlatformInfrastructure(dp));
+			}
+			MarkTileDirtyByTile(f.first);
+		}
+
+		UpdateStationSignCoord(st);
+		st->AfterStationTileSetChange(true, StationType::Rail);
+		ZoningMarkDirtyStationCoverageArea(st);
+		SetWindowClassesDirty(WindowClass::VehicleOrders);
+	}
+
+	return cost;
+}
+
+/**
+ * Update a station after diagonal platforms were removed from it.
+ * @param station The station.
+ */
+static void AfterDiagonalPlatformsRemoved(StationID station)
+{
+	Station *st = Station::GetIfValid(station);
+	if (st == nullptr) return;
+
+	MakeStationSpreadAreaSmaller(st);
+	if (st->train_station.IsEmpty() && !UndergroundStation::StationHasPlatforms(st->index) && !DiagonalPlatform::StationHasPlatforms(st->index)) {
+		st->facilities.Reset(StationFacility::Train);
+		SetWindowClassesDirty(WindowClass::VehicleOrders);
+		SetWindowWidgetDirty(WindowClass::StationView, st->index, WID_SV_TRAINS);
+		st->UpdateVirtCoord();
+	}
+	UpdateStationSignCoord(st);
+	st->AfterStationTileSetChange(false, StationType::Rail);
+	DeleteStationIfEmpty(st);
+}
+
+/**
+ * Remove the diagonal platforms along some tracks of a tile, e.g. because the rail is removed.
+ * @param tile The tile.
+ * @param tracks The tracks.
+ */
+void RemoveDiagonalPlatformTracks(TileIndex tile, TrackBits tracks)
+{
+	DiagonalPlatform *dp = DiagonalPlatform::GetByTile(tile);
+	if (dp == nullptr || (dp->GetTracks() & tracks) == TRACK_BIT_NONE) return;
+
+	const StationID station = dp->station;
+	UpdateDiagonalPlatformInfrastructure(dp->owner, -static_cast<int>(GetDiagonalPlatformInfrastructure(dp)));
+	dp->tracks &= ~static_cast<uint8_t>(tracks);
+	if (dp->tracks == 0) {
+		delete dp;
+	} else {
+		UpdateDiagonalPlatformInfrastructure(dp->owner, GetDiagonalPlatformInfrastructure(dp));
+	}
+	MarkTileDirtyByTile(tile);
+	AfterDiagonalPlatformsRemoved(station);
+}
+
+/**
+ * Remove the diagonal platforms in an area. The rail stays.
+ * @param flags operation to perform
+ * @param start one corner of the area
+ * @param end the other corner of the area
+ * @return the cost of this operation or an error
+ */
+CommandCost CmdRemoveDiagonalPlatform(DoCommandFlags flags, TileIndex start, TileIndex end)
+{
+	if (start >= Map::Size() || end >= Map::Size()) return CMD_ERROR;
+
+	std::vector<DiagonalPlatform *> found;
+	for (TileIndex tile : TileArea(start, end)) {
+		DiagonalPlatform *dp = DiagonalPlatform::GetByTile(tile);
+		if (dp != nullptr) found.push_back(dp);
+	}
+	if (found.empty()) return CommandCost(STR_ERROR_THERE_IS_NO_STATION);
+
+	CommandCost cost(ExpensesType::Construction);
+	for (DiagonalPlatform *dp : found) {
+		CommandCost ret = CheckOwnership(dp->owner);
+		if (ret.Failed()) return ret;
+		cost.AddCost(_price[Price::ClearStationRail] * std::max<uint>(1, CountBits(dp->tracks)) / 2);
+	}
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		for (DiagonalPlatform *dp : found) RemoveDiagonalPlatformTracks(dp->tile, dp->GetTracks());
+	}
+	return cost;
+}
+
+/**
+ * Change the owner of diagonal platforms, or remove them when their owner goes away.
+ * @param old_owner The old owner.
+ * @param new_owner The new owner, or INVALID_OWNER to remove them.
+ */
+void ChangeDiagonalPlatformOwner(Owner old_owner, Owner new_owner)
+{
+	std::vector<DiagonalPlatform *> found;
+	for (DiagonalPlatform *dp : DiagonalPlatform::Iterate()) {
+		if (dp->owner == old_owner) found.push_back(dp);
+	}
+	for (DiagonalPlatform *dp : found) {
+		if (new_owner == INVALID_OWNER) {
+			RemoveDiagonalPlatformTracks(dp->tile, dp->GetTracks());
+		} else {
+			UpdateDiagonalPlatformInfrastructure(dp->owner, -static_cast<int>(GetDiagonalPlatformInfrastructure(dp)));
+			dp->owner = new_owner;
+			UpdateDiagonalPlatformInfrastructure(dp->owner, GetDiagonalPlatformInfrastructure(dp));
 		}
 	}
 }
@@ -2279,7 +2483,7 @@ CommandCost RemoveFromRailBaseStation(TileArea ta, std::vector<T *> &affected_st
 		UpdateStationSignCoord(st);
 
 		/* if we deleted the whole station, delete the train facility (unless there are underground platforms). */
-		if (st->train_station.IsEmpty() && !UndergroundStation::StationHasPlatforms(st->index)) {
+		if (st->train_station.IsEmpty() && !UndergroundStation::StationHasPlatforms(st->index) && !DiagonalPlatform::StationHasPlatforms(st->index)) {
 			st->facilities.Reset(StationFacility::Train);
 			SetWindowClassesDirty(WindowClass::VehicleOrders);
 			SetWindowWidgetDirty(WindowClass::StationView, st->index, WID_SV_TRAINS);

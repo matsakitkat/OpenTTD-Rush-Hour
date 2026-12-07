@@ -14,6 +14,7 @@
 
 #include "../../pbs.h"
 #include "../../underground_station_base.h"
+#include "../../diagonal_station_base.h"
 #include "../../tracerestrict.h"
 #include "../follow_track.hpp"
 #include "../pathfinder_type.h"
@@ -754,6 +755,10 @@ no_entry_cost: // jump here at the beginning if the node has no parent (it is th
 				/* Tunnel through underground stations: they are possible targets */
 				end_segment_reason.Set(EndSegmentReason::Station);
 
+			} else if (cur.tile_type == TileType::Railway && IsDiagonalPlatformRunEnd(cur.tile, cur.td)) {
+				/* End of a run of diagonal platforms: a possible target */
+				end_segment_reason.Set(EndSegmentReason::Station);
+
 			} else if (follower->is_station) {
 				/* Station penalties. */
 				uint platform_length = follower->tiles_skipped + 1;
@@ -929,7 +934,14 @@ no_entry_cost: // jump here at the beginning if the node has no parent (it is th
 			}
 
 			/* Station platform-length penalty. */
-			if (end_segment_reason.Test(EndSegmentReason::Station)) {
+			if (end_segment_reason.Test(EndSegmentReason::Station) && !IsTileType(n.GetLastTile(), TileType::Station)) {
+				/* Diagonal platforms (pieces are half tiles) or underground platforms: only the platform length penalty */
+				if (IsTileType(n.GetLastTile(), TileType::Railway)) {
+					const StationID sid = GetDiagonalPlatformStation(n.GetLastTile(), TrackdirToTrack(n.GetLastTrackdir()));
+					const uint pieces = GetDiagonalPlatformRunLength(n.GetLastTile(), n.GetLastTrackdir(), sid);
+					extra_cost += PlatformLengthPenalty((pieces + 1) / 2);
+				}
+			} else if (end_segment_reason.Test(EndSegmentReason::Station)) {
 				const BaseStation *st = BaseStation::GetByTile(n.GetLastTile());
 				dbg_assert(st != nullptr);
 				uint platform_length = st->GetPlatformLength(n.GetLastTile(), ReverseDiagDir(TrackdirToExitdir(n.GetLastTrackdir())));

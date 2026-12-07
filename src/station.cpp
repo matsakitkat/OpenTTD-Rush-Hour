@@ -23,6 +23,7 @@
 #include "core/pool_func.hpp"
 #include "station_base.h"
 #include "underground_station_base.h"
+#include "diagonal_station_base.h"
 #include "station_kdtree.h"
 #include "roadstop_base.h"
 #include "industry.h"
@@ -119,6 +120,17 @@ Station::~Station()
 		std::vector<UndergroundLink *> links = GetUndergroundStationLinks(us);
 		if (!links.empty()) RemoveUndergroundLinks(std::move(links));
 		delete us;
+	}
+
+	/* Diagonal platforms too */
+	std::vector<DiagonalPlatform *> diagonal;
+	for (DiagonalPlatform *dp : DiagonalPlatform::Iterate()) {
+		if (dp->station == this->index) diagonal.push_back(dp);
+	}
+	for (DiagonalPlatform *dp : diagonal) {
+		UpdateDiagonalPlatformInfrastructure(dp->owner, -static_cast<int>(GetDiagonalPlatformInfrastructure(dp)));
+		MarkTileDirtyByTile(dp->tile);
+		delete dp;
 	}
 
 	for (Aircraft *a : Aircraft::Iterate()) {
@@ -388,12 +400,12 @@ uint Station::GetCatchmentRadius() const
 	if (_settings_game.station.modified_catchment) {
 		if (this->bus_stops != nullptr) ret = std::max<uint>(ret, CA_BUS);
 		if (this->truck_stops != nullptr) ret = std::max<uint>(ret, CA_TRUCK);
-		if (!this->train_station.IsEmpty() || UndergroundStation::StationHasPlatforms(this->index)) ret = std::max<uint>(ret, CA_TRAIN);
+		if (!this->train_station.IsEmpty() || UndergroundStation::StationHasPlatforms(this->index) || DiagonalPlatform::StationHasPlatforms(this->index)) ret = std::max<uint>(ret, CA_TRAIN);
 		if (!this->ship_station.IsEmpty()) ret = std::max<uint>(ret, CA_DOCK);
 		if (!this->airport.IsEmpty()) ret = std::max<uint>(ret, this->airport.GetSpec()->catchment);
 	} else {
 		if (this->bus_stops != nullptr || this->truck_stops != nullptr || !this->train_station.IsEmpty() || !this->ship_station.IsEmpty() || !this->airport.IsEmpty() ||
-				UndergroundStation::StationHasPlatforms(this->index)) {
+				UndergroundStation::StationHasPlatforms(this->index) || DiagonalPlatform::StationHasPlatforms(this->index)) {
 			ret = CA_UNMODIFIED;
 		}
 	}
@@ -554,6 +566,14 @@ void Station::RecomputeCatchment(bool no_clear_nearby_lists)
 			this->station_tiles++;
 			this->catchment_tiles.SetTiles(TileArea(tile, 1, 1).Expand(r));
 		}
+	}
+
+	/* Diagonal platforms have the catchment of rail station tiles */
+	for (const DiagonalPlatform *dp : DiagonalPlatform::Iterate()) {
+		if (dp->station != this->index) continue;
+		const uint r = _settings_game.station.modified_catchment ? CA_TRAIN + _settings_game.station.catchment_increase : this->GetCatchmentRadius();
+		this->station_tiles++;
+		this->catchment_tiles.SetTiles(TileArea(dp->tile, 1, 1).Expand(r));
 	}
 
 	/* Search catchment tiles for towns and industries */

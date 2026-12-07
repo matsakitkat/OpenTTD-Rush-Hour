@@ -24,6 +24,7 @@
 
 #include "saveload.h"
 #include "../underground_station_base.h"
+#include "../diagonal_station_base.h"
 #include "saveload_buffer.h"
 
 #include "table/strings.h"
@@ -187,6 +188,10 @@ void AfterLoadCompanyStats()
 	for (const UndergroundLink *l : UndergroundLink::Iterate()) {
 		c = Company::GetIfValid(l->owner);
 		if (c != nullptr) c->infrastructure.rail[l->railtype] += GetUndergroundLinkInfrastructureRail(l);
+	}
+	for (const DiagonalPlatform *dp : DiagonalPlatform::Iterate()) {
+		c = Company::GetIfValid(dp->owner);
+		if (c != nullptr) c->infrastructure.station += GetDiagonalPlatformInfrastructure(dp);
 	}
 }
 

@@ -61,6 +61,8 @@ enum BuildRailStationWidgets : WidgetID {
 	WID_BRAS_HIGHLIGHT_ON,         ///< Button for turning coverage highlighting on.
 	WID_BRAS_COVERAGE_TEXTS,       ///< Empty space for the coverage texts.
 	WID_BRAS_UNDERGROUND,          ///< Button to build underground stations.
+	WID_BRAS_DIAGONAL,             ///< Button to build platforms along diagonal tracks.
+	WID_BRAS_DIAGONAL_ROOF,        ///< Button to give diagonal platforms a roof.
 
 	WID_BRAS_PLATFORM_NUM_BEGIN = WID_BRAS_PLATFORM_NUM_1 - 1, ///< Helper for determining the chosen platform width.
 	WID_BRAS_PLATFORM_LEN_BEGIN = WID_BRAS_PLATFORM_LEN_1 - 1, ///< Helper for determining the chosen platform length.

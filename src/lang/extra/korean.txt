@@ -2560,3 +2560,9 @@ STR_ERROR_UNDERGROUND_STATION_TOO_LOW                           :지하역을 �
 STR_ERROR_UNDERGROUND_STATION_IN_WAY                            :다른 지하역이나 터널이 가로막고 있습니다
 STR_STATION_BUILD_UNDERGROUND                                   :{BLACK}지하
 STR_STATION_BUILD_UNDERGROUND_TOOLTIP                           :{BLACK}지면보다 한 단계 아래, 건물과 도로 밑에 역을 짓습니다. 지상은 그대로 남고, 비용은 지상을 철거하고 역을 짓는 비용의 1.5배입니다. 철거 버튼으로 지하역을 철거할 수 있습니다
+STR_STATION_BUILD_DIAGONAL                                      :{BLACK}대각선
+STR_STATION_BUILD_DIAGONAL_TOOLTIP                              :{BLACK}대각선 선로 위를 드래그하면 선로를 따라 승강장을 짓습니다. 영역 안의 반 칸짜리 대각선 선로마다 양쪽에 승강장이 생기고, 선로는 그대로 남습니다. 한 조각에 객차 한 량이 들어갑니다. 철거 버튼으로 대각선 승강장을 철거할 수 있습니다
+STR_STATION_BUILD_DIAGONAL_ROOF                                 :{BLACK}지붕
+STR_STATION_BUILD_DIAGONAL_ROOF_TOOLTIP                         :{BLACK}대각선 승강장에 지붕을 씌워 짓습니다
+STR_ERROR_DIAGONAL_PLATFORM_NO_TRACK                            :이 영역에 회사의 대각선 선로가 없습니다
+STR_ERROR_DIAGONAL_PLATFORM_FLAT_LAND                           :대각선 승강장은 평지에만 지을 수 있습니다

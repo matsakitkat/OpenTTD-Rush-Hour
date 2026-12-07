@@ -49,6 +49,7 @@
 #include "table/strings.h"
 
 #include "underground_station_base.h"
+#include "diagonal_station_base.h"
 
 #include "safeguards.h"
 
@@ -1416,6 +1417,57 @@ void DrawOrderString(const Vehicle *v, const Order *order, int order_index, int 
  * @param tile Tile being queried.
  * @return The order associated to vehicle v in given tile (or empty order if vehicle can do nothing in the tile).
  */
+/**
+ * Get the order to go to a station, if the vehicle can use it.
+ * @param v The vehicle getting the order.
+ * @param st The station, may be nullptr.
+ * @return The order, or an empty (OT_NOTHING) order.
+ */
+static Order GetOrderCmdForStation(const Vehicle *v, const Station *st)
+{
+	Order order;
+	if (st != nullptr && IsInfraUsageAllowed(v->type, v->owner, st->owner)) {
+		StationFacilities facil;
+		switch (v->type) {
+			case VehicleType::Ship:     facil = StationFacility::Dock;    break;
+			case VehicleType::Train:    facil = StationFacility::Train;   break;
+			case VehicleType::Aircraft: facil = StationFacility::Airport; break;
+			case VehicleType::Road:     facil = {StationFacility::BusStop, StationFacility::TruckStop}; break;
+			default: NOT_REACHED();
+		}
+		if (st->facilities.Any(facil)) {
+			order.MakeGoToStation(st->index);
+			if (_ctrl_pressed) order.SetLoadType(OrderLoadType::FullLoadAny);
+			if ((_settings_client.gui.new_nonstop || _settings_game.order.nonstop_only) && v->IsGroundVehicle()) order.SetNonStopType(ONSF_NO_STOP_AT_INTERMEDIATE_STATIONS);
+			order.SetStopLocation(v->type == VehicleType::Train ? _settings_client.gui.stop_location : OrderStopLocation::FarEnd);
+			return order;
+		}
+	}
+	order.Free();
+	return order;
+}
+
+/**
+ * Get the order to go to a waypoint, if the vehicle can use it.
+ * @param v The vehicle getting the order.
+ * @param wp The waypoint.
+ * @return The order, or an empty (OT_NOTHING) order.
+ */
+static Order GetOrderCmdForWaypoint(const Vehicle *v, const Waypoint *wp)
+{
+	Order order;
+	bool usable = IsInfraUsageAllowed(v->type, v->owner, wp->owner) &&
+			((v->type == VehicleType::Train && wp->facilities.Test(StationFacility::Train)) ||
+			(v->type == VehicleType::Road && wp->facilities.Any({StationFacility::BusStop, StationFacility::TruckStop})));
+	if (usable) {
+		order.MakeGoToWaypoint(wp->index);
+		if (_settings_client.gui.new_nonstop != _ctrl_pressed || _settings_game.order.nonstop_only) order.SetNonStopType(ONSF_NO_STOP_AT_ANY_STATION);
+		return order;
+	}
+	order.Free();
+	return order;
+}
+
 static Order GetOrderCmdFromTile(const Vehicle *v, TileIndex tile)
 {
 	/* Override the index as it is not coming from a pool, so would not be initialised correctly. */
@@ -1464,13 +1516,16 @@ static Order GetOrderCmdFromTile(const Vehicle *v, TileIndex tile)
 	if (v->type == VehicleType::Train && !IsTileType(tile, TileType::Station)) {
 		const UndergroundStation *us = UndergroundStation::GetByTile(tile);
 		const Station *st = (us != nullptr) ? Station::GetIfValid(us->station) : nullptr;
-		if (st != nullptr && IsInfraUsageAllowed(v->type, v->owner, st->owner)) {
-			order.MakeGoToStation(st->index);
-			if (_ctrl_pressed) order.SetLoadType(OrderLoadType::FullLoadAny);
-			if (_settings_client.gui.new_nonstop || _settings_game.order.nonstop_only) order.SetNonStopType(ONSF_NO_STOP_AT_INTERMEDIATE_STATIONS);
-			order.SetStopLocation(_settings_client.gui.stop_location);
-			return order;
-		}
+		Order station_order = GetOrderCmdForStation(v, st);
+		if (!station_order.IsType(OT_NOTHING)) return station_order;
+	}
+
+	/* check for diagonal platforms on the tile */
+	if (v->type == VehicleType::Train && IsTileType(tile, TileType::Railway)) {
+		const DiagonalPlatform *dp = DiagonalPlatform::GetByTile(tile);
+		const Station *st = (dp != nullptr) ? Station::GetIfValid(dp->station) : nullptr;
+		Order station_order = GetOrderCmdForStation(v, st);
+		if (!station_order.IsType(OT_NOTHING)) return station_order;
 	}
 
 	/* check for station or industry with neutral station */
@@ -1483,23 +1538,8 @@ static Order GetOrderCmdFromTile(const Vehicle *v, TileIndex tile)
 			const Industry *in = Industry::GetByTile(tile);
 			st = in->neutral_station;
 		}
-		if (st != nullptr && IsInfraUsageAllowed(v->type, v->owner, st->owner)) {
-			StationFacilities facil;
-			switch (v->type) {
-				case VehicleType::Ship:     facil = StationFacility::Dock;    break;
-				case VehicleType::Train:    facil = StationFacility::Train;   break;
-				case VehicleType::Aircraft: facil = StationFacility::Airport; break;
-				case VehicleType::Road:     facil = {StationFacility::BusStop, StationFacility::TruckStop}; break;
-				default: NOT_REACHED();
-			}
-			if (st->facilities.Any(facil)) {
-				order.MakeGoToStation(st->index);
-				if (_ctrl_pressed) order.SetLoadType(OrderLoadType::FullLoadAny);
-				if ((_settings_client.gui.new_nonstop || _settings_game.order.nonstop_only) && v->IsGroundVehicle()) order.SetNonStopType(ONSF_NO_STOP_AT_INTERMEDIATE_STATIONS);
-				order.SetStopLocation(v->type == VehicleType::Train ? _settings_client.gui.stop_location : OrderStopLocation::FarEnd);
-				return order;
-			}
-		}
+		Order station_order = GetOrderCmdForStation(v, st);
+		if (!station_order.IsType(OT_NOTHING)) return station_order;
 	}
 
 	/* not found */
@@ -4102,6 +4142,47 @@ public:
 		}
 	}
 
+	/**
+	 * A station name sign was clicked in the viewport while choosing a destination.
+	 * This is the only way to pick a station that has no tiles on the surface (underground stations).
+	 * @param bst The station or waypoint of the sign.
+	 * @return Whether the click was used.
+	 */
+	bool OnClickStationSign(const BaseStation *bst)
+	{
+		const Station *st = Station::IsExpected(bst) ? Station::From(bst) : nullptr;
+		switch (this->goto_type) {
+			case OPOS_GOTO: {
+				const Order cmd = (st != nullptr) ? GetOrderCmdForStation(this->vehicle, st) : GetOrderCmdForWaypoint(this->vehicle, Waypoint::From(bst));
+				if (cmd.IsType(OT_NOTHING)) return false;
+				if (this->InsertNewOrder(cmd)) {
+					if (!_settings_client.gui.quick_goto) ResetObjectToPlace();
+				}
+				return true;
+			}
+
+			case OPOS_COND_VIA:
+			case OPOS_COND_STATION:
+				if (st == nullptr || !IsInfraUsageAllowed(this->vehicle->type, this->vehicle->owner, st->owner)) return false;
+				if (this->ModifyOrder(this->OrderGetSel(), (this->goto_type == OPOS_COND_VIA ? MOF_COND_VALUE_3 : MOF_COND_STATION_ID), st->index.base())) {
+					ResetObjectToPlace();
+				}
+				return true;
+
+			case OPOS_DEPARTURE_VIA: {
+				if (!IsInfraUsageAllowed(this->vehicle->type, this->vehicle->owner, bst->owner)) return false;
+				Order order;
+				order.MakeLabel(OLST_DEPARTURES_VIA);
+				order.SetDestination(bst->index);
+				if (this->InsertNewOrder(order)) ResetObjectToPlace();
+				return true;
+			}
+
+			default:
+				return false;
+		}
+	}
+
 	bool OnVehicleSelect(const Vehicle *v) override
 	{
 		if (this->goto_type == OPOS_INSERT_FROM_VEHICLE) {
@@ -4660,4 +4741,16 @@ void CcInsertOrdersFromVehicle(const CommandCost &result, VehicleID veh_dst, Veh
 	if (w == nullptr) return;
 
 	w->ScrollTowardsOrder(insert_pos);
+}
+
+/**
+ * Pass a click on a station name sign to an orders window that is choosing a destination.
+ * @param w The window that is placing an object.
+ * @param bst The station or waypoint of the clicked sign.
+ * @return Whether the click was used.
+ */
+bool OrdersWindowClickStationSign(Window *w, const BaseStation *bst)
+{
+	if (w == nullptr || w->window_class != WindowClass::VehicleOrders) return false;
+	return static_cast<OrdersWindow *>(w)->OnClickStationSign(bst);
 }

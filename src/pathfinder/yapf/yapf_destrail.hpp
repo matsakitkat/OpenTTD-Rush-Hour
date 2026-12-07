@@ -12,6 +12,7 @@
 
 #include "../../train.h"
 #include "../../underground_station_base.h"
+#include "../../diagonal_station_base.h"
 #include "../pathfinder_func.h"
 #include "../pathfinder_type.h"
 
@@ -184,6 +185,10 @@ public:
 			if (IsTileType(tile, TileType::TunnelBridge) && IsTunnel(tile)) {
 				/* The end of a tunnel through a platform of the destination (underground station) */
 				return TunnelHasUndergroundPlatforms(tile, this->dest_station_id);
+			}
+			if (IsTileType(tile, TileType::Railway)) {
+				/* The end of a run of diagonal platforms of the destination, in the direction of travel */
+				return IsDiagonalPlatformRunEnd(tile, td, this->dest_station_id);
 			}
 			return HasStationTileRail(tile)
 				&& (GetStationIndex(tile) == this->dest_station_id)

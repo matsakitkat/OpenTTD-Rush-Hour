@@ -97,6 +97,8 @@ static StationPickerSelection _station_gui; ///< Settings of the station picker.
 
 static void HandleStationPlacement(TileIndex start, TileIndex end);
 static bool _underground_station = false; ///< Whether rail stations are built (and removed) underground.
+static bool _diagonal_station = false;    ///< Whether platforms are built (and removed) along diagonal tracks.
+static bool _diagonal_station_roof = false; ///< Whether diagonal platforms get a roof.
 static void ShowBuildTrainDepotPicker(Window *parent);
 static void ShowBuildWaypointPicker(Window *parent);
 static Window *ShowStationBuilder(Window *parent);
@@ -229,6 +231,11 @@ void CcStation(const CommandCost &result, TileIndex tile)
  */
 static void PlaceRail_Station(TileIndex tile)
 {
+	if (_diagonal_station) {
+		/* Diagonal platforms are built and removed by dragging over the diagonal track */
+		VpStartPlaceSizing(tile, VPM_X_AND_Y, _remove_button_clicked ? DDSP_REMOVE_STATION : DDSP_BUILD_STATION);
+		return;
+	}
 	if (_underground_station && !_remove_button_clicked && !_settings_client.gui.station_dragdrop) {
 		/* Fixed size underground station: place it like a dragged one */
 		int w = _settings_client.gui.station_numtracks;
@@ -1123,7 +1130,9 @@ struct BuildRailToolbarWindow : Window {
 				case DDSP_BUILD_STATION:
 					if (this->IsWidgetLowered(WID_RAT_BUILD_STATION)) {
 						/* Station */
-						if (_remove_button_clicked && _underground_station) {
+						if (_remove_button_clicked && _diagonal_station) {
+							Command<Commands::RemoveDiagonalPlatform>::Post(STR_ERROR_CAN_T_REMOVE_PART_OF_STATION, CommandCallback::PlaySound_CONSTRUCTION_RAIL, end_tile, start_tile);
+						} else if (_remove_button_clicked && _underground_station) {
 							Command<Commands::RemoveUndergroundRailStation>::Post(STR_ERROR_CAN_T_REMOVE_PART_OF_STATION, CommandCallback::PlaySound_CONSTRUCTION_RAIL, end_tile, start_tile);
 						} else if (_remove_button_clicked) {
 							bool keep_rail = !_ctrl_pressed;
@@ -1394,6 +1403,19 @@ static void HandleStationPlacement(TileIndex start, TileIndex end)
 	RailType rt = _cur_railtype;
 	bool adjacent = _ctrl_pressed;
 
+	if (_diagonal_station) {
+		const bool roof = _diagonal_station_roof;
+		auto proc = [=](bool test, StationID to_join) -> bool {
+			if (test) {
+				return Command<Commands::BuildDiagonalPlatform>::Do(CommandFlagsToDCFlags(GetCommandFlags<Commands::BuildDiagonalPlatform>()), start, end, StationID::Invalid(), adjacent, roof).Succeeded();
+			} else {
+				return Command<Commands::BuildDiagonalPlatform>::Post(STR_ERROR_CAN_T_BUILD_RAILROAD_STATION, CommandCallback::Station, start, end, to_join, adjacent, roof);
+			}
+		};
+		ShowSelectStationIfNeeded(ta, proc);
+		return;
+	}
+
 	if (_underground_station) {
 		auto proc = [=](bool test, StationID to_join) -> bool {
 			if (test) {
@@ -1573,6 +1595,8 @@ public:
 		this->SetWidgetLoweredState(WID_BRAS_HIGHLIGHT_OFF, !_settings_client.gui.station_show_coverage);
 		this->SetWidgetLoweredState(WID_BRAS_HIGHLIGHT_ON, _settings_client.gui.station_show_coverage);
 		this->SetWidgetLoweredState(WID_BRAS_UNDERGROUND, _underground_station);
+		this->SetWidgetLoweredState(WID_BRAS_DIAGONAL, _diagonal_station);
+		this->SetWidgetLoweredState(WID_BRAS_DIAGONAL_ROOF, _diagonal_station_roof);
 
 		this->PickerWindow::OnInit();
 	}
@@ -1783,8 +1807,28 @@ public:
 
 			case WID_BRAS_UNDERGROUND:
 				_underground_station = !_underground_station;
+				if (_underground_station) _diagonal_station = false;
 				this->SetWidgetLoweredState(WID_BRAS_UNDERGROUND, _underground_station);
+				this->SetWidgetLoweredState(WID_BRAS_DIAGONAL, _diagonal_station);
 				this->SetWidgetDirty(WID_BRAS_UNDERGROUND);
+				this->SetWidgetDirty(WID_BRAS_DIAGONAL);
+				SndClickBeep();
+				break;
+
+			case WID_BRAS_DIAGONAL:
+				_diagonal_station = !_diagonal_station;
+				if (_diagonal_station) _underground_station = false;
+				this->SetWidgetLoweredState(WID_BRAS_UNDERGROUND, _underground_station);
+				this->SetWidgetLoweredState(WID_BRAS_DIAGONAL, _diagonal_station);
+				this->SetWidgetDirty(WID_BRAS_UNDERGROUND);
+				this->SetWidgetDirty(WID_BRAS_DIAGONAL);
+				SndClickBeep();
+				break;
+
+			case WID_BRAS_DIAGONAL_ROOF:
+				_diagonal_station_roof = !_diagonal_station_roof;
+				this->SetWidgetLoweredState(WID_BRAS_DIAGONAL_ROOF, _diagonal_station_roof);
+				this->SetWidgetDirty(WID_BRAS_DIAGONAL_ROOF);
 				SndClickBeep();
 				break;
 
@@ -1909,6 +1953,10 @@ static constexpr std::initializer_list<NWidgetPart> _nested_station_builder_widg
 					EndContainer(),
 					NWidget(NWID_HORIZONTAL), SetPIPRatio(1, 0, 1),
 						NWidget(WWT_TEXTBTN, Colours::Grey, WID_BRAS_UNDERGROUND), SetMinimalSize(75, 12), SetStringTip(STR_STATION_BUILD_UNDERGROUND, STR_STATION_BUILD_UNDERGROUND_TOOLTIP),
+					EndContainer(),
+					NWidget(NWID_HORIZONTAL), SetPIPRatio(1, 0, 1),
+						NWidget(WWT_TEXTBTN, Colours::Grey, WID_BRAS_DIAGONAL), SetMinimalSize(75, 12), SetStringTip(STR_STATION_BUILD_DIAGONAL, STR_STATION_BUILD_DIAGONAL_TOOLTIP),
+						NWidget(WWT_TEXTBTN, Colours::Grey, WID_BRAS_DIAGONAL_ROOF), SetMinimalSize(45, 12), SetStringTip(STR_STATION_BUILD_DIAGONAL_ROOF, STR_STATION_BUILD_DIAGONAL_ROOF_TOOLTIP),
 					EndContainer(),
 					NWidget(WWT_LABEL, Colours::Invalid), SetStringTip(STR_STATION_BUILD_COVERAGE_AREA_TITLE), SetFill(1, 0),
 					NWidget(NWID_HORIZONTAL), SetPIPRatio(1, 0, 1),

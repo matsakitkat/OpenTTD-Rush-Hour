@@ -24,6 +24,8 @@ DEF_CMD_TUPLE   (Commands::BuildDock,                      CmdBuildDock,        
 DEF_CMD_TUPLE   (Commands::BuildRailStation,               CmdBuildRailStation, CMD_NO_WATER | CMD_AUTO, CommandType::LandscapeConstruction, CmdDataT<RailType, Axis, uint8_t, uint8_t, StationClassID, uint16_t, StationID, bool>)
 DEF_CMD_TUPLE   (Commands::BuildUndergroundRailStation,    CmdBuildUndergroundRailStation, CMD_AUTO, CommandType::LandscapeConstruction, CmdDataT<RailType, Axis, uint8_t, uint8_t, StationID, bool>)
 DEF_CMD_TUPLE   (Commands::RemoveUndergroundRailStation,   CmdRemoveUndergroundRailStation,          {}, CommandType::LandscapeConstruction, CmdDataT<TileIndex>)
+DEF_CMD_TUPLE   (Commands::BuildDiagonalPlatform,          CmdBuildDiagonalPlatform,       CMD_AUTO, CommandType::LandscapeConstruction, CmdDataT<TileIndex, StationID, bool, bool>)
+DEF_CMD_TUPLE   (Commands::RemoveDiagonalPlatform,         CmdRemoveDiagonalPlatform,              {}, CommandType::LandscapeConstruction, CmdDataT<TileIndex>)
 DEF_CMD_TUPLE   (Commands::RemoveFromRailStation,          CmdRemoveFromRailStation,                 {}, CommandType::LandscapeConstruction, CmdDataT<TileIndex, bool>)
 DEF_CMD_TUPLE   (Commands::BuildRoadStop,                  CmdBuildRoadStop,    CMD_NO_WATER | CMD_AUTO, CommandType::LandscapeConstruction, CmdDataT<uint8_t, uint8_t, RoadStopType, bool, DiagDirection, RoadType, RoadStopClassID, uint16_t, StationID, bool>)
 DEF_CMD_TUPLE   (Commands::RemoveRoadStop,                 CmdRemoveRoadStop,                        {}, CommandType::LandscapeConstruction, CmdDataT<uint8_t, uint8_t, RoadStopType, bool>)

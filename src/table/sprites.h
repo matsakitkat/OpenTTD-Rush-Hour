@@ -387,7 +387,11 @@ static const SpriteID SPR_CURVED_BRIDGE_BASE = SPR_DUP_SIGNALS_BASE + DUP_SIGNAL
 static const uint16_t CURVED_BRIDGE_SPRITE_COUNT = 48;
 
 /* From where can we start putting NewGRFs? */
-static const SpriteID SPR_NEWGRFS_BASE = SPR_CURVED_BRIDGE_BASE + CURVED_BRIDGE_SPRITE_COUNT;
+/* Diagonal station platforms, roofs and glass (diagonal_stations.grf) */
+static const SpriteID SPR_DIAGONAL_STATION_BASE = SPR_CURVED_BRIDGE_BASE + CURVED_BRIDGE_SPRITE_COUNT;
+static const uint16_t DIAGONAL_STATION_SPRITE_COUNT = 48;
+
+static const SpriteID SPR_NEWGRFS_BASE = SPR_DIAGONAL_STATION_BASE + DIAGONAL_STATION_SPRITE_COUNT;
 
 /* Manager face sprites */
 static const SpriteID SPR_GRADIENT = 874; // background gradient behind manager face

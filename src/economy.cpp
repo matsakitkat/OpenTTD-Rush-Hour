@@ -42,6 +42,7 @@
 #include "waypoint_base.h"
 #include "economy_base.h"
 #include "underground_station_base.h"
+#include "diagonal_station_base.h"
 #include "core/pool_func.hpp"
 #include "core/backup_type.hpp"
 #include "core/container_func.hpp"
@@ -604,6 +605,8 @@ void ChangeOwnershipOfCompanyItems(Owner old_owner, Owner new_owner)
 	/* Underground stations are removed or transferred like the tiles of stations */
 	extern void ChangeUndergroundStationOwner(Owner old_owner, Owner new_owner);
 	ChangeUndergroundStationOwner(old_owner, new_owner);
+	extern void ChangeDiagonalPlatformOwner(Owner old_owner, Owner new_owner);
+	ChangeDiagonalPlatformOwner(old_owner, new_owner);
 
 	/* convert owner of stations (including deleted ones, but excluding buoys) */
 	for (Station *st : Station::Iterate()) {
@@ -1968,11 +1971,23 @@ static void LoadUnloadVehicle(Vehicle *front)
 		underground = UndergroundStation::GetByTile(TileVirtXY(station_vehicle->x_pos, station_vehicle->y_pos));
 		if (underground != nullptr && underground->station != st->index) underground = nullptr;
 	}
+	/* A train at a diagonal platform is on a plain rail tile; its platform is the run of pieces it stands on */
+	int diagonal_platform_length = -1;
+	if (front->type == VehicleType::Train && underground == nullptr && IsPlainRailTile(station_tile)) {
+		const Trackdir td = Train::From(station_vehicle)->GetVehicleTrackdir();
+		if (IsValidTrackdir(td)) {
+			if (GetDiagonalPlatformStation(station_tile, TrackdirToTrack(td)) == st->index) {
+				/* The whole platform: the diagonal pieces and the straight station tiles joined to them */
+				diagonal_platform_length = TILE_SIZE / 2 + GetPlatformChainLengthAhead(station_tile, td, st->index) + GetPlatformChainLengthAhead(station_tile, ReverseTrackdir(td), st->index);
+			}
+		}
+	}
+	const bool special_platform = underground != nullptr || diagonal_platform_length >= 0;
 
 	bool pull_through_mode = false;
 	bool load_unload_not_yet_in_station = false;
 	bool unload_payment_not_yet_in_station = false;
-	if (front->type == VehicleType::Train && underground == nullptr && front->cur_real_order_index < front->GetNumOrders()) {
+	if (front->type == VehicleType::Train && !special_platform && front->cur_real_order_index < front->GetNumOrders()) {
 		Order *order = front->GetOrder(front->cur_real_order_index);
 		if (order->IsType(OT_GOTO_STATION) && order->GetDestination() == last_visited &&
 				order->GetStopLocation() == OrderStopLocation::Through) {
@@ -2003,10 +2018,23 @@ static void LoadUnloadVehicle(Vehicle *front)
 	int platform_length_left = 0;
 	if (underground != nullptr) {
 		platform_length_left = underground->plat_len * TILE_SIZE - front->GetGroundVehicleCache()->cached_total_length;
+	} else if (diagonal_platform_length >= 0) {
+		platform_length_left = diagonal_platform_length - front->GetGroundVehicleCache()->cached_total_length;
 	} else if (pull_through_mode) {
-		platform_length_left = st->GetPlatformLength(station_tile, ReverseDiagDir(DirToDiagDir(station_vehicle->GetMovingDirection()))) * TILE_SIZE - GetTileMarginInFrontOfTrain(Train::From(station_vehicle));
+		if (_diagonal_platform_pool.items > 0) {
+			/* The platform may continue along diagonal platform pieces */
+			const Trackdir back = DiagDirToDiagTrackdir(ReverseDiagDir(DirToDiagDir(station_vehicle->GetMovingDirection())));
+			platform_length_left = TILE_SIZE + GetPlatformChainLengthAhead(station_tile, back, st->index) - GetTileMarginInFrontOfTrain(Train::From(station_vehicle));
+		} else {
+			platform_length_left = st->GetPlatformLength(station_tile, ReverseDiagDir(DirToDiagDir(station_vehicle->GetMovingDirection()))) * TILE_SIZE - GetTileMarginInFrontOfTrain(Train::From(station_vehicle));
+		}
 	} else if (front->type == VehicleType::Train) {
-		platform_length_left = st->GetPlatformLength(station_tile) * TILE_SIZE - front->GetGroundVehicleCache()->cached_total_length;
+		if (_diagonal_platform_pool.items > 0) {
+			const Trackdir td = DiagDirToDiagTrackdir(DirToDiagDir(station_vehicle->GetMovingDirection()));
+			platform_length_left = TILE_SIZE + GetPlatformChainLengthAhead(station_tile, td, st->index) + GetPlatformChainLengthAhead(station_tile, ReverseTrackdir(td), st->index) - front->GetGroundVehicleCache()->cached_total_length;
+		} else {
+			platform_length_left = st->GetPlatformLength(station_tile) * TILE_SIZE - front->GetGroundVehicleCache()->cached_total_length;
+		}
 	}
 
 	CargoStationIDVectorSet next_station = front->GetNextStoppingStation();
@@ -2035,7 +2063,7 @@ static void LoadUnloadVehicle(Vehicle *front)
 	/* We have not waited enough time till the next round of loading/unloading */
 	if (front->load_unload_ticks != 0) return;
 
-	if (front->type == VehicleType::Train && underground == nullptr && (!IsTileType(station_tile, TileType::Station) || GetStationIndex(station_tile) != st->index)) {
+	if (front->type == VehicleType::Train && !special_platform && (!IsTileType(station_tile, TileType::Station) || GetStationIndex(station_tile) != st->index)) {
 		/* The train reversed in the station. Take the "easy" way
 		 * out and let the train just leave as it always did. */
 		front->vehicle_flags.Set(VehicleFlag::LoadingFinished);

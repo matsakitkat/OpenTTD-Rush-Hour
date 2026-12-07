@@ -21,6 +21,8 @@
 
 #include "table/strings.h"
 
+#include "diagonal_station_base.h"
+
 #include "safeguards.h"
 
 /**
@@ -584,6 +586,14 @@ static PBSTileInfo FollowReservation(Owner o, RailTypes rts, TileIndex tile, Tra
 				}
 				check_rail_type(tile, trackdir, ft.tiles_skipped * TILE_SIZE);
 				lookahead->AddStation(1 + ft.tiles_skipped, GetStationIndex(ft.new_tile), z);
+				if (_diagonal_platform_pool.items > 0) {
+					/* The platform continues along diagonal platform pieces of the station, before and after the station tiles */
+					const StationID sid = GetStationIndex(ft.new_tile);
+					const TileIndex entry = tile - (TileOffsByDiagDir(TrackdirToExitdir(trackdir)) * ft.tiles_skipped);
+					TrainReservationLookAheadItem &item = lookahead->items.back();
+					item.end += GetPlatformChainLengthAhead(tile, trackdir, sid);
+					item.start -= GetPlatformChainLengthAhead(entry, ReverseTrackdir(trackdir), sid);
+				}
 			} else {
 				check_rail_type(tile, trackdir, 0);
 			}
@@ -1064,6 +1074,14 @@ static int ScanTrainPositionForLookAheadStation(Train *moving_front, TileIndex s
 				lookahead.AddStation(forward_length - 1, current, z);
 				lookahead.items.back().start -= offset + (reverse_length * TILE_SIZE);
 				lookahead.items.back().end -= offset;
+				if (_diagonal_platform_pool.items > 0) {
+					/* The platform continues along diagonal platform pieces of the station */
+					const Trackdir platform_td = DiagDirToDiagTrackdir(forward_dir);
+					const int forward_units = GetPlatformChainLengthAhead(tile, platform_td, current);
+					const int reverse_units = GetPlatformChainLengthAhead(tile, ReverseTrackdir(platform_td), current);
+					lookahead.items.back().end += forward_units - (int)(forward_length - 1) * (int)TILE_SIZE;
+					lookahead.items.back().start -= reverse_units + (int)TILE_SIZE - (int)reverse_length * (int)TILE_SIZE;
+				}
 
 				prev = current;
 			}

@@ -499,6 +499,8 @@ enum class Commands : uint8_t {
 	BuildRailStation,                       ///< build a rail station
 	BuildUndergroundRailStation,            ///< build an underground rail station
 	RemoveUndergroundRailStation,           ///< remove underground rail stations
+	BuildDiagonalPlatform,                  ///< build platforms along diagonal tracks
+	RemoveDiagonalPlatform,                 ///< remove platforms along diagonal tracks
 	BuildRailDepot,                         ///< build a train depot
 	BuildSignal,                            ///< build a signal
 	RemoveSignal,                           ///< remove a signal

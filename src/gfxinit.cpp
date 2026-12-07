@@ -51,6 +51,7 @@ static constexpr std::span<const std::pair<SpriteID, SpriteID>> _landscape_sprit
  * @param needs_palette_remap Whether the colours in the GRF file need a palette remap.
  */
 bool _curved_bridge_sprites_available = false; ///< Whether the corner pieces of path bridges are loaded.
+bool _diagonal_station_sprites_available = false; ///< Whether the sprites of diagonal platforms are loaded.
 
 static SpriteFile &LoadGrfFile(const std::string &filename, SpriteID load_index, bool needs_palette_remap)
 {
@@ -251,6 +252,12 @@ static void LoadSpriteTables()
 	_curved_bridge_sprites_available = FioCheckFileExists("curved_bridges.grf", Subdirectory::Baseset);
 	if (_curved_bridge_sprites_available) {
 		LoadGrfFile("curved_bridges.grf", SPR_CURVED_BRIDGE_BASE, PaletteType::DOS != used_set->palette);
+	}
+
+	/* Load the platforms of diagonal stations, when available */
+	_diagonal_station_sprites_available = FioCheckFileExists("diagonal_stations.grf", Subdirectory::Baseset);
+	if (_diagonal_station_sprites_available) {
+		LoadGrfFile("diagonal_stations.grf", SPR_DIAGONAL_STATION_BASE, PaletteType::DOS != used_set->palette);
 	}
 
 	/* Initialize the unicode to sprite mapping table */

@@ -49,6 +49,8 @@
 #include "tile_track_func.h"
 #include "path_tunnel.h"
 #include "underground_station_base.h"
+#include "diagonal_station_base.h"
+#include "station_base.h"
 #include "tunnel_base.h"
 
 #include "table/strings.h"
@@ -1081,6 +1083,9 @@ CommandCost CmdRemoveSingleRail(DoCommandFlags flags, TileIndex tile, Track trac
 				if (v != nullptr) FreeTrainTrackReservation(v);
 
 				owner = GetTileOwner(tile);
+
+				/* The diagonal platform along the track goes with it */
+				RemoveDiagonalPlatformTracks(tile, trackbit);
 
 				if (present == TRACK_BIT_HORZ || present == TRACK_BIT_VERT) {
 					Company::Get(owner)->infrastructure.rail[GetTileRailTypeByTrackBit(tile, trackbit)]--;
@@ -4164,6 +4169,82 @@ void DrawTrackBits(TileInfo *ti, TrackBits track)
 	}
 }
 
+extern bool _diagonal_station_sprites_available;
+
+/**
+ * Draw the diagonal platforms of a plain rail tile.
+ * Each piece has a platform strip on both sides of its track: the strip behind the track (from the viewer) is sorted
+ * behind trains on the track, the strip in front of it is sorted in front of them. The roof is above trains.
+ * @param ti Tile info.
+ * @param rails Track bits of the tile.
+ */
+static void DrawDiagonalPlatforms(const TileInfo *ti, TrackBits rails)
+{
+	if (!_diagonal_station_sprites_available || (rails & TRACK_BIT_DIAGONAL_PLATFORMS) == TRACK_BIT_NONE) return;
+	const DiagonalPlatform *dp = DiagonalPlatform::GetByTile(ti->tile);
+	if (dp == nullptr || ti->tileh != SLOPE_FLAT) return;
+	const TrackBits tracks = dp->GetTracks() & rails;
+	if (tracks == TRACK_BIT_NONE) return;
+
+	const Station *st = Station::GetIfValid(dp->station);
+	const PaletteID pal = GetCompanyPalette(st != nullptr ? st->owner : dp->owner);
+
+	/* Bounding boxes of the platform strips: {origin x, origin y, extent x, extent y} for the outer and inner strip of each piece */
+	struct StripBox { int8_t x, y; uint8_t w, h; };
+	static const StripBox boxes[4][2] = {
+		{ { 0,  0, 1, 1}, {10, 10, 6, 6} }, // upper: outer behind, inner in front
+		{ {15, 15, 1, 1}, { 0,  0, 6, 6} }, // lower: outer in front, inner behind
+		{ {13,  0, 3, 3}, { 2,  6, 4, 4} }, // left
+		{ { 0, 13, 3, 3}, { 6,  2, 4, 4} }, // right
+	};
+	static const Track piece_tracks[4] = { TRACK_UPPER, TRACK_LOWER, TRACK_LEFT, TRACK_RIGHT };
+
+	/* Two parallel pieces on the tile share an island platform between them */
+	const bool island = (tracks == TRACK_BIT_HORZ || tracks == TRACK_BIT_VERT);
+	const bool roof = dp->roof && !IsInvisibilitySet(TransparencyOption::Buildings);
+	const bool roof_transparent = IsTransparencySet(TransparencyOption::Buildings);
+
+	for (uint piece = 0; piece < 4; piece++) {
+		if (!HasBit(tracks, piece_tracks[piece])) continue;
+		const SpriteID base = SPR_DIAGONAL_STATION_BASE + piece * DSS_COUNT;
+		const bool first_of_island = island && (piece == 0 || piece == 2);
+
+		for (uint side = 0; side < 2; side++) {
+			const StripBox &b = boxes[piece][side];
+			const SpriteBounds bounds{{b.x, b.y, 0}, {b.w, b.h, 2}, {static_cast<int8_t>(-b.x), static_cast<int8_t>(-b.y), 0}};
+			AddSortableSpriteToDraw(base + DSS_PLATFORM_OUTER + side, pal, ti->x, ti->y, ti->z, bounds);
+
+			/* Sign and benches: only once on an island platform */
+			if (side == 1 && island && !first_of_island) continue;
+			if (IsInvisibilitySet(TransparencyOption::Buildings)) continue;
+			const SpriteBounds deco_bounds{{b.x, b.y, 0}, {b.w, b.h, 10}, {static_cast<int8_t>(-b.x), static_cast<int8_t>(-b.y), 0}};
+			AddSortableSpriteToDraw(base + DSS_DECO_OUTER + side, pal, ti->x, ti->y, ti->z, deco_bounds, IsTransparencySet(TransparencyOption::Buildings));
+		}
+
+		/* Screen-vertical pieces show the height of the platform at the end facing the viewer, where the run ends */
+		if (piece >= 2) {
+			TileIndex next = ti->tile;
+			Trackdir td = TrackToTrackdir(piece_tracks[piece]);
+			if (TrackdirToDirection(td) != Direction::S) td = ReverseTrackdir(td);
+			if (!FollowDiagonalLine(next, td) || GetDiagonalPlatformStation(next, TrackdirToTrack(td)) != dp->station) {
+				for (uint side = 0; side < 2; side++) {
+					const StripBox &b = boxes[piece][side];
+					const SpriteBounds bounds{{b.x, b.y, 0}, {b.w, b.h, 2}, {static_cast<int8_t>(-b.x), static_cast<int8_t>(-b.y), 0}};
+					AddSortableSpriteToDraw(base + DSS_END_OUTER + side, pal, ti->x, ti->y, ti->z, bounds);
+				}
+			}
+		}
+
+		if (roof) {
+			static const SpriteBounds roof_bounds{{0, 0, 13}, {TILE_SIZE, TILE_SIZE, 10}, {0, 0, -13}};
+			for (const uint part : { DSS_ROOF_OUTER, island ? DSS_ROOF_ISLAND : DSS_ROOF_INNER }) {
+				AddSortableSpriteToDraw(base + part, pal, ti->x, ti->y, ti->z, roof_bounds, roof_transparent);
+				AddChildSpriteScreen(base + part + (DSS_GLASS_OUTER - DSS_ROOF_OUTER), PALETTE_TO_TRANSPARENT, 0, 0, true, nullptr, true, ChildScreenSpritePositionMode::NonRelative);
+			}
+		}
+	}
+}
+
 static void DrawSignals(TileIndex tile, TrackBits rails, const RailTypeInfo *rti)
 {
 	auto MAYBE_DRAW_SIGNAL = [&](uint8_t signalbit, SignalOffsets image, uint pos, Track track) {
@@ -4234,6 +4315,8 @@ static void DrawTile_Rail(TileInfo *ti, DrawTileProcParams params)
 				DrawSignals(ti->tile, rails, rti);
 			}
 		}
+
+		DrawDiagonalPlatforms(ti, rails);
 	} else {
 		/* draw depot */
 		const DrawTileSprites *dts;

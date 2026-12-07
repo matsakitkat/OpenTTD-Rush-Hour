@@ -236,6 +236,7 @@ const std::initializer_list<SlxiSubChunkInfo> _sl_xv_sub_chunk_infos = {
 	{ XSLFI_PATH_TUNNELS,                     XSCF_NULL,                2,   2, "rushhour_path_tunnels",            nullptr, nullptr, nullptr          },
 	{ XSLFI_PATH_BRIDGES,                     XSCF_NULL,                1,   1, "rushhour_path_bridges",            nullptr, nullptr, "PBRG"           },
 	{ XSLFI_UNDERGROUND_STATIONS,             XSCF_NULL,                1,   1, "rushhour_underground_stations",    nullptr, nullptr, "UGST,UGLK"      },
+	{ XSLFI_DIAGONAL_STATIONS,                XSCF_NULL,                1,   1, "rushhour_diagonal_stations",       nullptr, nullptr, "DGPL"           },
 
 	{ XSLFI_TABLE_PATS,                       XSCF_NULL,                1,   1, "table_pats",                       nullptr, nullptr, nullptr          },
 	{ XSLFI_TABLE_PLYR,                       XSCF_NULL,                1,   1, "table_plyr",                       nullptr, nullptr, nullptr          },

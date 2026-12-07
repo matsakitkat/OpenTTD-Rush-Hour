@@ -184,6 +184,7 @@ enum SlXvFeatureIndex {
 	XSLFI_PATH_TUNNELS,                           ///< Path (non-straight) rail tunnels
 	XSLFI_PATH_BRIDGES,                           ///< Path (non-straight) rail bridges
 	XSLFI_UNDERGROUND_STATIONS,                   ///< Underground rail stations
+	XSLFI_DIAGONAL_STATIONS,                      ///< Platforms along diagonal tracks
 
 	XSLFI_TABLE_PATS,                             ///< Use upstream table format for PATS
 	XSLFI_TABLE_PLYR,                             ///< Use table format for PLYR

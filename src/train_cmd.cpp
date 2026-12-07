@@ -57,6 +57,7 @@
 #include "widgets/vehicle_widget.h"
 #include "path_tunnel.h"
 #include "underground_station_base.h"
+#include "diagonal_station_base.h"
 
 #include "table/strings.h"
 #include "table/train_cmd.h"
@@ -556,8 +557,15 @@ int GetTrainStopLocation(StationID station_id, TileIndex tile, Train *v, bool up
 		*station_ahead = *station_length = TILE_SIZE;
 	} else {
 		const Station *st = Station::Get(station_id);
-		*station_ahead  = st->GetPlatformLength(tile, DirToDiagDir(v->GetMovingDirection())) * TILE_SIZE;
-		*station_length = st->GetPlatformLength(tile) * TILE_SIZE;
+		if (_diagonal_platform_pool.items > 0) {
+			/* The platform continues along diagonal platform pieces of the station */
+			const Trackdir td = DiagDirToDiagTrackdir(DirToDiagDir(v->GetMovingDirection()));
+			*station_ahead = TILE_SIZE + GetPlatformChainLengthAhead(tile, td, station_id);
+			*station_length = *station_ahead + GetPlatformChainLengthAhead(tile, ReverseTrackdir(td), station_id);
+		} else {
+			*station_ahead  = st->GetPlatformLength(tile, DirToDiagDir(v->GetMovingDirection())) * TILE_SIZE;
+			*station_length = st->GetPlatformLength(tile) * TILE_SIZE;
+		}
 	}
 
 	/* Default to the middle of the station for stations stops that are not in
@@ -1152,14 +1160,30 @@ static bool GetPathTunnelNextStop(const Train *consist, const Train *front, Path
 	/* Route index of the j-th tile in the direction of travel. A dead end is only travelled away from the portal and back. */
 	auto route_index = [&](int j) -> int { return away ? j : count - 1 - j; };
 
-	int progress;
-	switch (DirToDiagDir(front->GetMovingDirection())) {
-		case DiagDirection::SW: progress = front->x_pos & TILE_UNIT_MASK; break;
-		case DiagDirection::NE: progress = TILE_UNIT_MASK - (front->x_pos & TILE_UNIT_MASK); break;
-		case DiagDirection::SE: progress = front->y_pos & TILE_UNIT_MASK; break;
-		default:                progress = TILE_UNIT_MASK - (front->y_pos & TILE_UNIT_MASK); break;
-	}
 	const int here = away ? index : count - 1 - index;
+	int progress;
+	if (IsDiagonalDirection(front->GetMovingDirection())) {
+		switch (DirToDiagDir(front->GetMovingDirection())) {
+			case DiagDirection::SW: progress = front->x_pos & TILE_UNIT_MASK; break;
+			case DiagDirection::NE: progress = TILE_UNIT_MASK - (front->x_pos & TILE_UNIT_MASK); break;
+			case DiagDirection::SE: progress = front->y_pos & TILE_UNIT_MASK; break;
+			default:                progress = TILE_UNIT_MASK - (front->y_pos & TILE_UNIT_MASK); break;
+		}
+	} else {
+		/* A corner piece, crossed diagonally from the middle of the entry edge in half the steps of a straight tile:
+		 * count each step double, so the positions stay measured in tiles like the reservation */
+		int lx = TILE_SIZE / 2;
+		if (here > 0) {
+			const DiagDirection d_in = DiagdirBetweenTiles(route.GetRouteTile(route_index(here - 1)), pos_tile);
+			if (d_in == DiagDirection::NE) lx = TILE_SIZE - 1;
+			if (d_in == DiagDirection::SW) lx = 0;
+			if (d_in == DiagDirection::NW || d_in == DiagDirection::SE) {
+				/* Entered along y: the x coordinate starts at the middle */
+				lx = TILE_SIZE / 2;
+			}
+		}
+		progress = Clamp(2 * std::abs(static_cast<int>(front->x_pos & TILE_UNIT_MASK) - lx), 0, (int)TILE_UNIT_MASK);
+	}
 	result.front = here * TILE_SIZE + progress;
 
 	for (int j = here; j < count; j++) {
@@ -1203,6 +1227,126 @@ static void CheckPathTunnelStationStop(Train *consist, Train *front)
 	PathTunnelStop stop;
 	if (!GetPathTunnelNextStop(consist, front, stop, true)) return;
 	if (stop.station == StationID::Invalid() || stop.front < stop.stop) return;
+	TrainEnterStation(consist, stop.station);
+}
+
+/** The next place where a train has to stop at a diagonal platform. */
+struct DiagonalPlatformStop {
+	int front;                                 ///< Position of the front of the train, in the direction of travel.
+	int stop;                                  ///< Position where the front of the train has to stop.
+	StationID station = StationID::Invalid();  ///< Station to stop at.
+};
+
+/**
+ * Length of a piece of track in train length units: half tile tracks are crossed in half the steps of a straight tile.
+ * @param td The trackdir of the piece.
+ */
+static int GetTrackPieceLength(Trackdir td)
+{
+	return IsDiagonalTrackdir(td) ? TILE_SIZE : TILE_SIZE / 2;
+}
+
+/**
+ * How far the front of a train has moved along its current piece of track, in train length units.
+ * @param front The moving front of the train.
+ * @param td Its trackdir.
+ */
+static int GetProgressOnTrackPiece(const Train *front, Trackdir td)
+{
+	const int x = front->x_pos & TILE_UNIT_MASK;
+	const int y = front->y_pos & TILE_UNIT_MASK;
+	if (IsDiagonalTrackdir(td)) {
+		switch (TrackdirToExitdir(td)) {
+			case DiagDirection::SW: return x;
+			case DiagDirection::NE: return TILE_UNIT_MASK - x;
+			case DiagDirection::SE: return y;
+			default:                return TILE_UNIT_MASK - y;
+		}
+	}
+	/* Half tile tracks: every step moves one unit along the x axis */
+	const Track track = TrackdirToTrack(td);
+	const int xmin = (track == TRACK_UPPER || track == TRACK_RIGHT) ? 0 : TILE_SIZE / 2;
+	const Direction dir = TrackdirToDirection(td);
+	const bool x_increases = (dir == Direction::S || dir == Direction::W);
+	const int progress = x_increases ? x - xmin : xmin + TILE_SIZE / 2 - x;
+	return Clamp(progress, 0, TILE_SIZE / 2 - 1);
+}
+
+/**
+ * Find the next place where a train has to stop at diagonal platforms: the stop location in a run of diagonal platform
+ * pieces of a station at which its orders make it stop. The track is followed ahead of the train as long as it doesn't branch.
+ * Positions are measured in train length units in the direction of travel, from the start of the piece of track the front is on.
+ * @param consist The train.
+ * @param front The moving front of the train.
+ * @param[out] result The stop.
+ * @param allow_passed_stop Include the platform the front is on if the train has passed its stopping point.
+ * @return True if there is a stop ahead.
+ */
+static bool GetDiagonalPlatformNextStop(const Train *consist, const Train *front, DiagonalPlatformStop &result, bool allow_passed_stop = false)
+{
+	static constexpr int MAX_PIECES = 32;
+	if (_diagonal_platform_pool.items == 0) return false;
+	if (consist->current_order.IsType(OT_LOADING_ADVANCE) || consist->current_order.IsType(OT_LOADING)) return false;
+	if ((front->track & TRACK_BIT_MASK) == TRACK_BIT_NONE || !IsPlainRailTile(front->tile)) return false;
+
+	TileIndex tile = front->tile;
+	Trackdir td = front->GetVehicleTrackdir();
+	if (!IsValidTrackdir(td)) return false;
+
+	result.front = GetProgressOnTrackPiece(front, td);
+	int offset = 0; // start of the current piece
+	for (int i = 0; i < MAX_PIECES; i++) {
+		const StationID sid = GetDiagonalPlatformStation(tile, TrackdirToTrack(td));
+		if (sid != StationID::Invalid()) {
+			uint before = 0;
+			const uint run = GetDiagonalPlatformRunLength(tile, td, sid, &before);
+			/* Pieces behind are only part of the run on the piece of the front, later pieces are the start of a run */
+			if (i > 0) before = 0;
+			const uint ahead = run - before - 1;
+			/* The platform also continues along straight station tiles of the station joined to the run */
+			const int behind_units = (i == 0) ? static_cast<int>(GetPlatformChainLengthAhead(tile, ReverseTrackdir(td), sid)) : 0;
+			const int ahead_units = static_cast<int>(GetPlatformChainLengthAhead(tile, td, sid));
+			const int start = offset - behind_units;
+
+			if (consist->current_order.ShouldStopAtStation(consist, sid, false)) {
+				const int length = behind_units + TILE_SIZE / 2 + ahead_units;
+				const int stop = start + Clamp(PredictStationStoppingLocation(consist, &consist->current_order, length, sid), 0, length - 1);
+				if (stop >= result.front || (allow_passed_stop && i == 0)) {
+					result.stop = stop;
+					result.station = sid;
+					return true;
+				}
+			}
+
+			/* Skip the rest of the run */
+			for (uint k = 0; k < ahead; k++) {
+				offset += TILE_SIZE / 2;
+				if (!FollowDiagonalLine(tile, td)) return false;
+				i++;
+			}
+		}
+
+		offset += GetTrackPieceLength(td);
+		if (!FollowSingleRailTrack(tile, td)) return false;
+	}
+	return false;
+}
+
+/**
+ * Stop a train at a diagonal platform, when its front has reached the stop location.
+ * @param consist The train.
+ * @param front The moving front of the train.
+ */
+static void CheckDiagonalPlatformStop(Train *consist, Train *front)
+{
+	if (_diagonal_platform_pool.items == 0) return;
+	if (!IsPlainRailTile(front->tile) || !IsDiagonalPlatformTrack(TrackBitsToTrack(front->track & TRACK_BIT_MASK))) return;
+
+	DiagonalPlatformStop stop;
+	if (!GetDiagonalPlatformNextStop(consist, front, stop, true)) return;
+	if (stop.front < stop.stop) return;
+	/* Only stop at the platform the front is on */
+	if (GetDiagonalPlatformStation(front->tile, TrackBitsToTrack(front->track & TRACK_BIT_MASK)) != stop.station) return;
 	TrainEnterStation(consist, stop.station);
 }
 
@@ -1255,6 +1399,23 @@ Train::MaxSpeedInfo Train::GetCurrentMaxSpeedInfoInternal(bool update_state) con
 						max_speed = std::min(max_speed, st_max_speed);
 					}
 				}
+			}
+		}
+	}
+
+	{
+		/* Approaching a diagonal platform */
+		DiagonalPlatformStop stop;
+		if (GetDiagonalPlatformNextStop(this, this->GetMovingFront(), stop)) {
+			const int distance = std::max(0, stop.stop - stop.front);
+			const int distance_to_go = distance / (TILE_SIZE / 2);
+			if (this->UsingRealisticBraking() && this->lookahead != nullptr) {
+				TrainDecelerationStats stats(this, this->lookahead->cached_zpos);
+				LimitSpeedFromLookAhead(max_speed, stats, this->lookahead->current_position, this->lookahead->current_position + distance, 0, 0);
+			} else if (this->UsingRealisticBraking()) {
+				advisory_max_speed = std::min(advisory_max_speed, 15 * distance_to_go + 15);
+			} else {
+				max_speed = std::min(max_speed, std::max(25 * distance_to_go, 15));
 			}
 		}
 	}
@@ -6218,8 +6379,8 @@ bool TrainController(Train *v, Vehicle *nomove, bool reverse)
 				}
 			}
 		} else {
-			if (v->track == TRACK_BIT_WORMHOLE && IsBridgeTile(v->tile)) {
-				/* On a path bridge: follow the pieces of the route */
+			if (v->track == TRACK_BIT_WORMHOLE && IsTileType(v->tile, TileType::TunnelBridge)) {
+				/* On a path bridge or in a path tunnel: follow the pieces of the route, corner pieces are crossed diagonally */
 				const PathRouteRef path_route = GetPathRouteIfAny(v->tile);
 				if (path_route) {
 					Direction moving_dir = v->GetMovingDirection();
@@ -6386,8 +6547,8 @@ bool TrainController(Train *v, Vehicle *nomove, bool reverse)
 				DecreaseReverseDistance(v);
 				if (v->lookahead != nullptr) {
 					AdvanceLookAheadPosition(v);
-					/* Corner pieces of path bridges are crossed diagonally, in half the steps of a straight tile.
-					 * Count them like a full tile, as the reservation of the bridge is measured in tiles. */
+					/* Corner pieces of path bridges and tunnels are crossed diagonally, in half the steps of a straight tile.
+					 * Count them like a full tile, as the reservation of the bridge/tunnel is measured in tiles. */
 					if (!IsDiagonalDirection(v->GetMovingDirection())) AdvanceLookAheadPosition(v);
 				}
 				if (v->flags.Test(VehicleRailFlag::PendingSpeedRestriction)) DecrementPendingSpeedRestrictions(v);
@@ -6435,6 +6596,9 @@ bool TrainController(Train *v, Vehicle *nomove, bool reverse)
 			/* This is the first vehicle in the train */
 			AffectSpeedByZChange(first, v->z_pos - old_z);
 		}
+
+		/* The front of the train has reached its stop location at a diagonal platform */
+		if (prev == nullptr && !(v->track & TRACK_BIT_WORMHOLE)) CheckDiagonalPlatformStop(first, v);
 
 		if (update_signal_tunbridge_exit) {
 			UpdateSignalsOnSegment(gp.new_tile, DiagDirection::Invalid, v->owner);

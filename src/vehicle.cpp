@@ -79,6 +79,8 @@
 
 #include <algorithm>
 
+#include "diagonal_station_base.h"
+
 #include "safeguards.h"
 
 /** @{
@@ -3445,7 +3447,9 @@ void Vehicle::BeginLoading()
 #ifdef WITH_ASSERT
 		[[maybe_unused]] const Train *station_vehicle = Train::From(this)->GetStationLoadingVehicle();
 		/* Trains at underground platforms are in the wormhole of a tunnel */
-		assert_tile(IsTileType(station_vehicle->tile, TileType::Station) || station_vehicle->track == TRACK_BIT_WORMHOLE, station_vehicle->tile);
+		/* Trains at diagonal platforms are on plain rail tiles */
+		assert_tile(IsTileType(station_vehicle->tile, TileType::Station) || station_vehicle->track == TRACK_BIT_WORMHOLE ||
+				(IsPlainRailTile(station_vehicle->tile) && IsDiagonalPlatformTrack(TrackBitsToTrack(station_vehicle->track))), station_vehicle->tile);
 #endif
 	} else {
 		assert_tile(IsTileType(this->tile, TileType::Station) || this->type == VehicleType::Ship, this->tile);

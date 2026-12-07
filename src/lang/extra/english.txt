@@ -2627,3 +2627,9 @@ STR_ERROR_UNDERGROUND_STATION_TOO_LOW                           :the ground is t
 STR_ERROR_UNDERGROUND_STATION_IN_WAY                            :another underground station or tunnel is in the way
 STR_STATION_BUILD_UNDERGROUND                                   :{BLACK}Underground
 STR_STATION_BUILD_UNDERGROUND_TOOLTIP                           :{BLACK}Build the station one level below the surface, under buildings and roads. The surface is not changed, the cost is one and a half times the cost of clearing the surface and building the station on it. Use the remove button to remove underground stations
+STR_STATION_BUILD_DIAGONAL                                      :{BLACK}Diagonal
+STR_STATION_BUILD_DIAGONAL_TOOLTIP                              :{BLACK}Drag over diagonal track to build platforms along it. Every half tile piece of diagonal track in the area gets a platform on both sides, the track is not changed. A piece holds one wagon. Use the remove button to remove diagonal platforms
+STR_STATION_BUILD_DIAGONAL_ROOF                                 :{BLACK}Roof
+STR_STATION_BUILD_DIAGONAL_ROOF_TOOLTIP                         :{BLACK}Build diagonal platforms with a roof
+STR_ERROR_DIAGONAL_PLATFORM_NO_TRACK                            :no diagonal track of your company in this area
+STR_ERROR_DIAGONAL_PLATFORM_FLAT_LAND                           :diagonal platforms can only be built on flat land

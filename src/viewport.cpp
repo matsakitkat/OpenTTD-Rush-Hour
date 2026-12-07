@@ -141,6 +141,9 @@
 #include "table/strings.h"
 #include "table/string_colours.h"
 
+#include "diagonal_station_base.h"
+#include "station_gui.h"
+
 #include "safeguards.h"
 
 Point _tile_fract_coords;
@@ -5321,8 +5324,13 @@ static bool CheckClickOnViewportSign(const Viewport *vp, int x, int y, const Vie
  * @param y Y position of click
  * @return true if the sign was hit
  */
-static bool CheckClickOnViewportSign(const Viewport *vp, int x, int y)
+/**
+ * Find the topmost visible station, town and sign name labels at a viewport position.
+ * @return false if labels can't be clicked (in the main menu).
+ */
+static bool FindViewportSignsAt(const Viewport *vp, int x, int y, BaseStation *&last_st, Town *&last_t, Sign *&last_si)
 {
+	last_st = nullptr; last_t = nullptr; last_si = nullptr;
 	if (_game_mode == GameMode::Menu) return false;
 
 	x = ScaleByZoom(x - vp->left, vp->zoom) + vp->virtual_left;
@@ -5339,9 +5347,9 @@ static bool CheckClickOnViewportSign(const Viewport *vp, int x, int y)
 	bool hide_hidden_waypoints = _settings_client.gui.allow_hiding_waypoint_labels && !HasBit(_extra_display_opt, XDO_SHOW_HIDDEN_SIGNS);
 
 	/* Topmost of each type that was hit */
-	BaseStation *st = nullptr, *last_st = nullptr;
-	Town *t = nullptr, *last_t = nullptr;
-	Sign *si = nullptr, *last_si = nullptr;
+	BaseStation *st = nullptr;
+	Town *t = nullptr;
+	Sign *si = nullptr;
 
 	/* See ViewportAddKdtreeSigns() for details on the search logic */
 	_viewport_sign_kdtree.FindContained(search_rect.left, search_rect.top, search_rect.right, search_rect.bottom, [&](const ViewportSignKdtreeItem & item) {
@@ -5384,6 +5392,29 @@ static bool CheckClickOnViewportSign(const Viewport *vp, int x, int y)
 				NOT_REACHED();
 		}
 	});
+
+	return true;
+}
+
+/**
+ * Find the station or waypoint whose name label is at a viewport position.
+ * @return The station, or nullptr.
+ */
+static BaseStation *FindClickedStationSign(const Viewport *vp, int x, int y)
+{
+	BaseStation *st;
+	Town *t;
+	Sign *si;
+	FindViewportSignsAt(vp, x, y, st, t, si);
+	return st;
+}
+
+static bool CheckClickOnViewportSign(const Viewport *vp, int x, int y)
+{
+	BaseStation *last_st;
+	Town *last_t;
+	Sign *last_si;
+	if (!FindViewportSignsAt(vp, x, y, last_st, last_t, last_si)) return false;
 
 	/* Select which hit to handle based on priority */
 	if (last_st != nullptr) {
@@ -5516,7 +5547,14 @@ static bool CheckClickOnLandscape(const Viewport *vp, int x, int y)
 	_tile_fract_coords.x = pt.x & TILE_UNIT_MASK;
 	_tile_fract_coords.y = pt.y & TILE_UNIT_MASK;
 
-	if (pt.x != -1) return ClickTile(TileVirtXY(pt.x, pt.y));
+	if (pt.x != -1) {
+		/* Diagonal platforms are drawn over rail tiles and reach into neighbouring tiles: open their station */
+		if (const DiagonalPlatform *dp = FindDiagonalPlatformAt(pt.x, pt.y); dp != nullptr && Station::IsValidID(dp->station)) {
+			ShowStationViewWindow(dp->station);
+			return true;
+		}
+		return ClickTile(TileVirtXY(pt.x, pt.y));
+	}
 	return true;
 }
 
@@ -5560,6 +5598,8 @@ bool HandleViewportDoubleClicked(Window *w, int x, int y)
 	}
 }
 
+bool OrdersWindowClickStationSign(Window *w, const BaseStation *bst);
+
 HandleViewportClickedResult HandleViewportClicked(const Viewport *vp, int x, int y, bool double_click)
 {
 	/* No click in smallmap mode except for plan making and left-button scrolling. */
@@ -5573,6 +5613,20 @@ HandleViewportClickedResult HandleViewportClicked(const Viewport *vp, int x, int
 
 	/* Vehicle placement mode already handled above. */
 	if ((_thd.place_mode & HT_DRAG_MASK) != HT_NONE) {
+		/* A station name label picks the station as destination of an order, also for stations without surface tiles. */
+		if (vp->zoom < ZoomLevel::DrawMap) {
+			Window *cw = _thd.GetCallbackWnd();
+			if (cw != nullptr && cw->window_class == WindowClass::VehicleOrders) {
+				const BaseStation *st = FindClickedStationSign(vp, x, y);
+				if (st != nullptr && OrdersWindowClickStationSign(cw, st)) return HVCR_DENY;
+
+				/* Diagonal platforms, also where they reach into neighbouring tiles */
+				const Point pt = TranslateXYToTileCoord(vp, x, y);
+				const DiagonalPlatform *dp = (pt.x != -1) ? FindDiagonalPlatformAt(pt.x, pt.y) : nullptr;
+				if (dp != nullptr && Station::IsValidID(dp->station) && OrdersWindowClickStationSign(cw, Station::Get(dp->station))) return HVCR_DENY;
+			}
+		}
+
 		if (_thd.place_mode & HT_POLY) {
 			/* In polyline mode double-clicking on a single white line, finishes current polyline.
 			 * If however the user double-clicks on a line that has a white and a blue section,
