@@ -1,5 +1,7 @@
 # OpenTTD Rush Hour
 
+**English** · [한국어](README.ko.md)
+
 **[Download v1.0.1 (Windows x64 ZIP)](https://github.com/matsakitkat/OpenTTD-Rush-Hour/releases/download/v1.0.1/OpenTTD-Rush-Hour-v1.0.1-Windows-x64.zip)**
 
 Extract the entire ZIP and double-click `openttd.exe`. OpenGFX 7.1 is included, so you can start playing without a separate build or base graphics download.
